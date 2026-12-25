@@ -21,8 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-latest, platform: macos-arm64, goarch: arm64}
-          - {runner: macos-15-intel, platform: macos-x64, goarch: amd64}
+          - {runner: macos-15-intel, platform: macos, goarch: amd64}
           - {runner: windows-latest, platform: windows-x64, goarch: amd64}
           - {runner: windows-11-arm, platform: windows-arm64, goarch: arm64}
     runs-on: ${{ matrix.runner }}
@@ -65,13 +64,16 @@ jobs:
       - name: Build and package macOS
         if: runner.os == 'macOS'
         env:
-          GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: 1
-          ASSET: toolcall-${{ matrix.platform }}.zip
+          CC: clang
         run: |
           mkdir -p package dist
-          go build -trimpath -o package/toolcall .
-          (cd package && zip "../dist/$ASSET" toolcall)
+          for arch in amd64 arm64; do
+            label="$arch"
+            if [ "$arch" = amd64 ]; then label=x64; fi
+            GOARCH="$arch" go build -trimpath -o package/toolcall .
+            (cd package && zip "../dist/toolcall-macos-$label.zip" toolcall)
+          done
       - name: Build and package Windows
         if: runner.os == 'Windows'
         env:
