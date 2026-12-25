@@ -68,15 +68,15 @@ func levelTool(name, description string) tool {
 }
 
 var tools = []tool{
-	defineTool("open_app", "Open or activate an installed macOS application by name.", properties{
-		"name": properties{"type": "string", "description": "Full application name, e.g. Safari or Google Chrome."},
+	defineTool("open_app", "Open or activate an installed "+platformName()+" application by name.", properties{
+		"name": properties{"type": "string", "description": "Full application name, e.g. " + exampleApp() + " or Google Chrome."},
 	}, "name"),
 	levelTool("brightness", "Read, set, increase, or decrease screen brightness."),
 	levelTool("volume", "Read or adjust the output volume."),
-	defineTool("set_mute", "Mute or unmute the Mac's audio output.", properties{
+	defineTool("set_mute", platformPrompt("Mute or unmute the Mac's audio output."), properties{
 		"muted": properties{"type": "boolean"},
 	}, "muted"),
-	defineTool("system_status", "Read a current macOS setting or status. Select battery for charge, power source or remaining battery life; volume for audio level; brightness for display level.", properties{
+	defineTool("system_status", platformPrompt("Read a current macOS setting or status. Select battery for charge, power source or remaining battery life; volume for audio level; brightness for display level."), properties{
 		"item": properties{"type": "string", "enum": []string{"battery", "volume", "brightness"}},
 	}, "item"),
 }
@@ -157,7 +157,7 @@ func (o ollama) chat(ctx context.Context, prompt string, history []message, avai
 		}
 		defer o.session.active.Done()
 	}
-	messages := append([]message{{Role: "system", Content: prompt}}, history...)
+	messages := append([]message{{Role: "system", Content: platformPrompt(prompt)}}, history...)
 	tokenLimit := 256
 	if o.think {
 		tokenLimit = 1024

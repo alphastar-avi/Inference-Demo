@@ -19,7 +19,7 @@ const (
 
 var examples = []string{
 	"What can you do?",
-	"Can you open Safari?",
+	"Can you open " + exampleApp() + "?",
 	"Turn up the brightness and open Calculator",
 	"Set the volume to 35%",
 	"How much battery is left?",
@@ -325,7 +325,7 @@ func (m *ui) View() tea.View {
 	width := m.contentWidth()
 	margin := (m.cols - width) / 2
 	model := "Local Ollama / " + cleanText(m.app.ollama.model)
-	title := m.accent.Bold(true).Render("ToolCall")
+	title := m.accent.Bold(true).Render("ToolCall") + "  " + m.muted.Render(platformName())
 	if m.app.dryRun {
 		title += "  " + m.muted.Render("Dry run")
 	}

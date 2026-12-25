@@ -9,7 +9,6 @@ import (
 	"io"
 	"os/exec"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -78,6 +77,10 @@ func (a levelArgs) target(current int) int {
 	if a.Action == "set" {
 		return *a.Percent
 	}
+	return min(100, max(0, current+a.delta()))
+}
+
+func (a levelArgs) delta() int {
 	step := 10
 	if a.Percent != nil {
 		step = *a.Percent
@@ -85,7 +88,7 @@ func (a levelArgs) target(current int) int {
 	if a.Action == "down" {
 		step = -step
 	}
-	return min(100, max(0, current+step))
+	return step
 }
 
 func execute(ctx context.Context, call toolCall, dryRun bool) result {
@@ -95,10 +98,7 @@ func execute(ctx context.Context, call toolCall, dryRun bool) result {
 			encoded, err := json.Marshal(arguments)
 			return result{tool: name, text: name + " " + string(encoded), err: err}
 		}
-		if runtime.GOOS != "darwin" {
-			return result{tool: name, err: errors.New("system controls require macOS")}
-		}
-		ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		if err := ctx.Err(); err != nil {
 			return result{tool: name, err: err}
@@ -122,14 +122,10 @@ func execute(ctx context.Context, call toolCall, dryRun bool) result {
 		first, _ := utf8.DecodeRuneInString(args.Name)
 		if !unicode.IsLetter(first) && !unicode.IsNumber(first) || utf8.RuneCountInString(args.Name) > 120 ||
 			strings.ContainsAny(args.Name, "/\\:") || strings.ContainsFunc(args.Name, unicode.IsControl) {
-			return reject(errors.New("expected an app name such as Safari or Google Chrome"))
+			return reject(fmt.Errorf("expected an app name such as %s or Google Chrome", exampleApp()))
 		}
 		return run(args, func(ctx context.Context) (string, error) {
-			_, err := command(ctx, "/usr/bin/open", "-a", args.Name)
-			if err != nil {
-				return "", fmt.Errorf("could not open %s: %w", args.Name, err)
-			}
-			return fmt.Sprintf("Opened %s.", args.Name), nil
+			return openApp(ctx, args.Name)
 		})
 	case "brightness", "volume":
 		var args levelArgs
@@ -174,9 +170,7 @@ func execute(ctx context.Context, call toolCall, dryRun bool) result {
 		read := levelArgs{Action: "get"}
 		switch args.Item {
 		case "battery":
-			return run(args, func(ctx context.Context) (string, error) {
-				return command(ctx, "/usr/bin/pmset", "-g", "batt")
-			})
+			return run(args, batteryStatus)
 		case "brightness":
 			return run(args, func(ctx context.Context) (string, error) {
 				return displayBrightness(ctx, read)
@@ -209,52 +203,11 @@ func decodeArgs(raw json.RawMessage, dst any) error {
 	return nil
 }
 
-func outputVolume(ctx context.Context, args levelArgs) (string, error) {
-	const settings = "get volume settings"
-	var change string
-	switch args.Action {
-	case "set":
-		change = fmt.Sprintf("set volume output volume %d", args.target(0))
-	case "up", "down":
-		current, err := command(ctx, "/usr/bin/osascript", "-e", "output volume of ("+settings+")")
-		if err != nil {
-			return "", err
-		}
-		level, err := strconv.Atoi(current)
-		if err != nil || level < 0 || level > 100 {
-			return "", errors.New("macOS did not report an adjustable output volume")
-		}
-		change = fmt.Sprintf("set volume output volume %d", args.target(level))
-	case "mute":
-		change = "set volume with output muted"
-	case "unmute":
-		change = "set volume without output muted"
-	}
-
-	script := []string{}
-	if change != "" {
-		script = append(script, "-e", change)
-	}
-	script = append(script,
-		"-e", "set v to "+settings,
-		"-e", `return (output volume of v as text) & "," & (output muted of v as text)`)
-	reply, err := command(ctx, "/usr/bin/osascript", script...)
-	if err != nil {
-		return "", err
-	}
-	level, muted, _ := strings.Cut(reply, ",")
-	n, err := strconv.Atoi(level)
-	if err != nil || n < 0 || n > 100 || (muted != "true" && muted != "false") {
-		return "", errors.New("macOS did not report an adjustable output volume")
-	}
-	if muted == "true" {
-		return fmt.Sprintf("Output muted (%d%%).", n), nil
-	}
-	return fmt.Sprintf("Output volume is %d%%.", n), nil
+func command(ctx context.Context, path string, args ...string) (string, error) {
+	return commandOutput(ctx, exec.CommandContext(ctx, path, args...))
 }
 
-func command(ctx context.Context, path string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, path, args...)
+func commandOutput(ctx context.Context, cmd *exec.Cmd) (string, error) {
 	output, err := cmd.CombinedOutput()
 	detail := strings.TrimSpace(string(output))
 	if ctx.Err() != nil {
