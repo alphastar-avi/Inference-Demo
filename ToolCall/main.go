@@ -18,7 +18,7 @@ func main() {
 func run() int {
 	model := flag.String("model", "qwen3:0.6b", "installed Ollama model with tool support")
 	ask := flag.String("ask", "", "run a single request without the terminal UI")
-	dryRun := flag.Bool("dry-run", false, "show the validated tool call without running it")
+	dryRun := flag.Bool("dry-run", false, "show validated tool calls without running them")
 	flag.Parse()
 	*model = strings.TrimSpace(*model)
 	if flag.NArg() != 0 || *model == "" {
@@ -35,13 +35,24 @@ func run() int {
 	defer stop()
 	app := controller{ollama: newOllama(*model), dryRun: *dryRun}
 	if *ask != "" {
-		result := app.handle(ctx, *ask)
-		if result.err != nil {
-			fmt.Fprintln(os.Stderr, cleanText(result.err.Error()))
-			return 1
+		turn := app.handle(ctx, *ask)
+		exitCode := 0
+		for _, action := range turn.actions {
+			if action.err != nil {
+				fmt.Fprintln(os.Stderr, cleanText(action.err.Error()))
+				exitCode = 1
+			} else {
+				fmt.Println(cleanText(action.text))
+			}
 		}
-		fmt.Println(cleanText(result.text))
-		return 0
+		if turn.reply != "" {
+			fmt.Println(cleanText(turn.reply))
+		}
+		if turn.err != nil {
+			fmt.Fprintln(os.Stderr, cleanText(turn.err.Error()))
+			exitCode = 1
+		}
+		return exitCode
 	}
 
 	if _, err := tea.NewProgram(newUI(ctx, app), tea.WithContext(ctx), tea.WithoutSignalHandler()).Run(); err != nil && ctx.Err() == nil {

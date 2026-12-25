@@ -18,15 +18,16 @@ const (
 )
 
 var examples = []string{
+	"What can you do?",
 	"Can you open Safari?",
-	"Turn the brightness down by 15%",
+	"Turn up the brightness and open Calculator",
 	"Set the volume to 35%",
 	"How much battery is left?",
 }
 
 type activity struct {
 	request string
-	result  *result
+	result  *turnResult
 }
 
 type ui struct {
@@ -51,7 +52,7 @@ type ui struct {
 func newUI(ctx context.Context, app controller) *ui {
 	input := textinput.New()
 	input.Prompt = "› "
-	input.Placeholder = "Ask for a macOS action"
+	input.Placeholder = "Message ToolCall"
 	input.CharLimit = maxRequest
 	input.SetVirtualCursor(false)
 	input.Focus()
@@ -94,12 +95,12 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setColors(msg.IsDark())
 		m.refresh(m.log.AtBottom())
 		return m, nil
-	case result:
+	case turnResult:
 		m.cancel()
 		m.cancel = nil
 		if errors.Is(msg.err, context.Canceled) {
 			msg.err = nil
-			msg.text = "Request canceled."
+			msg.reply = "Request canceled."
 		}
 		m.entries[len(m.entries)-1].result = &msg
 		m.refresh(true)
@@ -152,16 +153,17 @@ func (m *ui) submit() tea.Cmd {
 		return tea.Quit
 	case "/clear":
 		m.entries = nil
+		m.app.history = nil
 		m.refresh(true)
 		return nil
 	case "/help":
-		m.appendEntry(activity{request, &result{text: strings.Join(examples, "\n") +
-			"\n\n/clear clears activity. /quit exits.\nUp/Down recalls requests. Page Up/Down scrolls activity."}})
+		m.appendEntry(activity{request, &turnResult{reply: strings.Join(examples, "\n") +
+			"\n\n/clear starts a new conversation. /quit exits.\nUp/Down recalls messages. Page Up/Down scrolls."}})
 		return nil
 	}
 
 	if strings.HasPrefix(request, "/") {
-		m.appendEntry(activity{request, &result{err: errors.New("unknown command. Try /help")}})
+		m.appendEntry(activity{request, &turnResult{err: errors.New("unknown command. Try /help")}})
 		return nil
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
@@ -203,7 +205,7 @@ func (m *ui) appendEntry(entry activity) {
 
 func (m *ui) refresh(bottom bool) {
 	if len(m.entries) == 0 {
-		content := m.accent.Bold(true).Render("Try a request") + "\n\n  " +
+		content := m.accent.Bold(true).Render("Try a message") + "\n\n  " +
 			strings.Join(examples, "\n  ")
 		m.log.SetContent(content)
 		m.log.GotoTop()
@@ -213,26 +215,41 @@ func (m *ui) refresh(bottom bool) {
 	var lines []string
 	for _, entry := range m.entries {
 		lines = append(lines, m.accent.Render("› ")+cleanText(entry.request))
-		if r := entry.result; r != nil {
-			label, body := r.tool, r.text
-			if r.err != nil {
-				label = m.failure.Bold(true).Render("Error")
-				body = r.err.Error()
-			} else if m.app.dryRun {
-				label = ""
-			} else {
-				label = m.muted.Render(label)
-			}
-			if label != "" {
-				lines = append(lines, "  "+label)
-			}
-			lines = append(lines, "  "+strings.ReplaceAll(cleanText(body), "\n", "\n  "), "")
+		turn := entry.result
+		if turn == nil {
+			continue
 		}
+		for _, action := range turn.actions {
+			if action.err != nil {
+				lines = append(lines, m.errorLine(action.err))
+				continue
+			}
+			if !m.app.dryRun {
+				lines = append(lines, "  "+m.muted.Render(action.tool))
+			}
+			lines = append(lines, m.indent(action.text))
+		}
+		if turn.err != nil {
+			lines = append(lines, m.errorLine(turn.err))
+		}
+		if turn.reply != "" {
+			lines = append(lines, m.indent(turn.reply))
+		}
+		lines = append(lines, "")
 	}
 	m.log.SetContent(strings.Join(lines, "\n"))
 	if bottom {
 		m.log.GotoBottom()
 	}
+}
+
+func (m *ui) errorLine(err error) string {
+	return "  " + m.failure.Bold(true).Render("Error") + "  " + cleanText(err.Error())
+}
+
+func (m *ui) indent(text string) string {
+	wrapped := lipgloss.Wrap(cleanText(text), max(1, m.contentWidth()-2), "")
+	return "  " + strings.ReplaceAll(wrapped, "\n", "\n  ")
 }
 
 func (m *ui) contentWidth() int {
@@ -248,7 +265,7 @@ func (m *ui) View() tea.View {
 
 	width := m.contentWidth()
 	margin := (m.cols - width) / 2
-	model := "Ollama / " + cleanText(m.app.ollama.model)
+	model := "Local Ollama / " + cleanText(m.app.ollama.model)
 	title := m.accent.Bold(true).Render("ToolCall")
 	if m.app.dryRun {
 		title += "  " + m.muted.Render("Dry run")
@@ -256,7 +273,7 @@ func (m *ui) View() tea.View {
 	header := align(width, title, m.muted.Render(model))
 	rule := m.rule.Render(strings.Repeat("─", width))
 
-	status := "Enter run"
+	status := "Enter send"
 	keys := "/help  ·  Ctrl+C quit"
 	if m.cancel != nil {
 		status = "Working…"

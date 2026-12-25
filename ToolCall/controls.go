@@ -17,40 +17,12 @@ import (
 	"unicode/utf8"
 )
 
-const maxRequest = 500
-
 var absoluteLevel = regexp.MustCompile(`\b(brightness|volume) to ([0-9]+)\s*%?[.?!]?$`)
-
-type controller struct {
-	ollama ollama
-	dryRun bool
-}
 
 type result struct {
 	tool string
 	text string
 	err  error
-}
-
-func (c controller) handle(ctx context.Context, input string) result {
-	input = strings.TrimSpace(input)
-	if input == "" || utf8.RuneCountInString(input) > maxRequest {
-		return result{err: fmt.Errorf("enter a request of 1 to %d characters", maxRequest)}
-	}
-	normalized := strings.ToLower(strings.Join(strings.Fields(input), " "))
-	for _, prefix := range []string{"how can i ", "how do i ", "how to ", "explain how ", "do not ", "don't "} {
-		if strings.HasPrefix(normalized, prefix) {
-			return result{err: errors.New("ask for a direct action, such as “Open Safari” or “Turn up the volume”")}
-		}
-	}
-	call, err := c.ollama.route(ctx, input)
-	if err != nil {
-		return result{err: err}
-	}
-	if err := checkAbsoluteLevel(normalized, &call); err != nil {
-		return result{err: err}
-	}
-	return execute(ctx, call, c.dryRun)
 }
 
 // For an explicit "volume to 35%" request, the model sometimes supplies the
