@@ -87,7 +87,7 @@ func (m *ui) traceMetric(label, value string) string {
 
 func formatTiming(duration time.Duration) string {
 	switch {
-	case duration <= 0:
+	case duration < 0:
 		return "—"
 	case duration < time.Second:
 		return fmt.Sprintf("%.1f ms", float64(duration)/float64(time.Millisecond))

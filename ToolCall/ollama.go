@@ -111,7 +111,7 @@ type generationStats struct {
 
 func (s generationStats) meanTokenTime() time.Duration {
 	if s.tokens <= 0 {
-		return 0
+		return -1
 	}
 	return s.decode / time.Duration(s.tokens)
 }
@@ -234,7 +234,11 @@ func (o ollama) chat(ctx context.Context, prompt string, history []message, avai
 }
 
 func readGeneration(decoder *json.Decoder, started time.Time) (generation, error) {
-	reply := generation{message: message{Role: "assistant"}}
+	reply := generation{
+		message: message{Role: "assistant"},
+		// Zero is a valid measurement when a chunk arrives within one clock tick.
+		stats: generationStats{firstOutput: -1, firstReply: -1},
+	}
 	var content strings.Builder
 	callsByID := make(map[string]int)
 	for {
@@ -250,10 +254,10 @@ func readGeneration(decoder *json.Decoder, started time.Time) (generation, error
 		}
 		elapsed := time.Since(started)
 		output := chunk.Message.Content != "" || len(chunk.Message.ToolCalls) > 0
-		if reply.stats.firstOutput == 0 && (output || chunk.Message.Thinking != "") {
+		if reply.stats.firstOutput < 0 && (output || chunk.Message.Thinking != "") {
 			reply.stats.firstOutput = elapsed
 		}
-		if reply.stats.firstReply == 0 && output {
+		if reply.stats.firstReply < 0 && output {
 			reply.stats.firstReply = elapsed
 		}
 		content.WriteString(chunk.Message.Content)

@@ -59,9 +59,18 @@ func TestOllamaTiming(t *testing.T) {
 		t.Fatalf("response: %+v (%v)", got, err)
 	}
 	s := got.stats
-	if s.firstOutput <= 0 || s.firstReply < s.firstOutput || s.elapsed < s.firstReply ||
+	if s.firstOutput < 0 || s.firstReply < s.firstOutput || s.elapsed < s.firstReply ||
 		s.load != 5*time.Millisecond || s.meanTokenTime() != 2*time.Millisecond {
 		t.Fatalf("incorrect metrics: %+v", s)
+	}
+}
+
+func TestZeroDurationIsAMeasurement(t *testing.T) {
+	if got := formatTiming(0); got != "0.0 ms" {
+		t.Fatalf("zero-duration sample displayed as %q", got)
+	}
+	if got := formatTiming((generationStats{}).meanTokenTime()); got != "—" {
+		t.Fatalf("missing decode sample displayed as %q", got)
 	}
 }
 
