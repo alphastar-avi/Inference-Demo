@@ -19,6 +19,8 @@ func run() int {
 	model := flag.String("model", "qwen3:0.6b", "installed Ollama model with tool support")
 	ask := flag.String("ask", "", "run a single request without the terminal UI")
 	dryRun := flag.Bool("dry-run", false, "show validated tool calls without running them")
+	think := flag.Bool("think", false, "enable thinking on models that support it")
+	metrics := flag.Bool("metrics", false, "print model timing to stderr with -ask")
 	flag.Parse()
 	*model = strings.TrimSpace(*model)
 	if flag.NArg() != 0 || *model == "" {
@@ -34,6 +36,7 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	app := controller{ollama: newOllama(*model), dryRun: *dryRun}
+	app.ollama.think = *think
 	if *ask != "" {
 		turn := app.handle(ctx, *ask)
 		exitCode := 0
@@ -51,6 +54,17 @@ func run() int {
 		if turn.err != nil {
 			fmt.Fprintln(os.Stderr, cleanText(turn.err.Error()))
 			exitCode = 1
+		}
+		if *metrics {
+			for i, stat := range turn.generations {
+				fmt.Fprintf(os.Stderr, "Ollama %d  TTFT %s  reply %s  decode/token %s  %d tokens  load %s  total %s\n",
+					i+1, formatTiming(stat.firstOutput), formatTiming(stat.firstReply),
+					formatTiming(stat.meanTokenTime()), stat.tokens,
+					formatTiming(stat.load), formatTiming(stat.elapsed))
+			}
+			if len(turn.generations) == 0 && turn.err == nil {
+				fmt.Fprintln(os.Stderr, "Local reply. No Ollama request.")
+			}
 		}
 		return exitCode
 	}

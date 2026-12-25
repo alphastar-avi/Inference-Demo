@@ -37,10 +37,13 @@ type ui struct {
 	log    viewport.Model
 	cancel context.CancelFunc
 
-	entries []activity
-	history []string
-	recall  int
-	draft   string
+	entries   []activity
+	history   []string
+	recall    int
+	draft     string
+	showTrace bool
+	lastReply *turnResult
+	toolTrace []toolEvent
 
 	cols, rows int
 	accent     lipgloss.Style
@@ -59,7 +62,7 @@ func newUI(ctx context.Context, app controller) *ui {
 
 	log := viewport.New()
 	log.SoftWrap = true
-	m := &ui{ctx: ctx, app: app, input: input, log: log}
+	m := &ui{ctx: ctx, app: app, input: input, log: log, showTrace: true}
 	m.setColors(true)
 	return m
 }
@@ -84,12 +87,8 @@ func (m *ui) Init() tea.Cmd { return tea.RequestBackgroundColor }
 func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		atBottom := m.log.AtBottom()
 		m.cols, m.rows = msg.Width, msg.Height
-		m.input.SetWidth(max(1, m.contentWidth()-3))
-		m.log.SetWidth(m.contentWidth())
-		m.log.SetHeight(max(1, m.rows-frameRows))
-		m.refresh(atBottom)
+		m.resize()
 		return m, nil
 	case tea.BackgroundColorMsg:
 		m.setColors(msg.IsDark())
@@ -103,6 +102,11 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.reply = "Request canceled."
 		}
 		m.entries[len(m.entries)-1].result = &msg
+		m.lastReply = &msg
+		m.toolTrace = append(m.toolTrace, msg.trace...)
+		if len(m.toolTrace) > 4 {
+			m.toolTrace = m.toolTrace[len(m.toolTrace)-4:]
+		}
 		m.refresh(true)
 		return m, nil
 	case tea.KeyPressMsg:
@@ -154,11 +158,17 @@ func (m *ui) submit() tea.Cmd {
 	case "/clear":
 		m.entries = nil
 		m.app.history = nil
+		m.lastReply = nil
+		m.toolTrace = nil
 		m.refresh(true)
+		return nil
+	case "/trace":
+		m.showTrace = !m.showTrace
+		m.resize()
 		return nil
 	case "/help":
 		m.appendEntry(activity{request, &turnResult{reply: strings.Join(examples, "\n") +
-			"\n\n/clear starts a new conversation. /quit exits.\nUp/Down recalls messages. Page Up/Down scrolls."}})
+			"\n\n/trace toggles the panel at 80 columns or wider.\n/clear starts a new conversation. /quit exits.\nUp/Down recalls messages. Page Up/Down scrolls."}})
 		return nil
 	}
 
@@ -248,12 +258,31 @@ func (m *ui) errorLine(err error) string {
 }
 
 func (m *ui) indent(text string) string {
-	wrapped := lipgloss.Wrap(cleanText(text), max(1, m.contentWidth()-2), "")
+	wrapped := lipgloss.Wrap(cleanText(text), max(1, m.chatWidth()-2), "")
 	return "  " + strings.ReplaceAll(wrapped, "\n", "\n  ")
 }
 
 func (m *ui) contentWidth() int {
-	return min(94, max(1, m.cols-4))
+	width := 94
+	if m.traceVisible() {
+		width += traceWidth + traceDividerWidth
+	}
+	return min(width, max(1, m.cols-4))
+}
+
+func (m *ui) chatWidth() int {
+	if m.traceVisible() {
+		return m.contentWidth() - traceWidth - traceDividerWidth
+	}
+	return m.contentWidth()
+}
+
+func (m *ui) resize() {
+	atBottom := m.log.AtBottom()
+	m.input.SetWidth(max(1, m.contentWidth()-3))
+	m.log.SetWidth(m.chatWidth())
+	m.log.SetHeight(max(1, m.rows-frameRows))
+	m.refresh(atBottom)
 }
 
 func (m *ui) View() tea.View {
@@ -280,10 +309,15 @@ func (m *ui) View() tea.View {
 		keys = "Ctrl+C cancel"
 	}
 	if width >= 68 && m.cancel == nil {
-		keys = "↑↓ history  ·  /help  ·  Ctrl+C quit"
+		keys = "↑↓ history  ·  /trace  ·  /help  ·  Ctrl+C quit"
 	}
 	footer := align(width, m.muted.Render(status), m.muted.Render(keys))
-	content := strings.Join([]string{header, rule, "", m.log.View(), "", rule, m.input.View(), footer}, "\n")
+	body := m.log.View()
+	if m.traceVisible() {
+		divider := m.rule.Render(strings.TrimSuffix(strings.Repeat(" │ \n", m.log.Height()), "\n"))
+		body = lipgloss.JoinHorizontal(lipgloss.Top, body, divider, m.traceView())
+	}
+	content := strings.Join([]string{header, rule, "", body, "", rule, m.input.View(), footer}, "\n")
 	padding := strings.Repeat(" ", margin)
 	view := tea.NewView(padding + strings.ReplaceAll(content, "\n", "\n"+padding))
 	view.AltScreen = true

@@ -29,19 +29,19 @@ func TestConversationKeepsDryRunResults(t *testing.T) {
 		var reply testResponse
 		switch requests {
 		case 1:
-			reply = `{"message":{"content":"Hi! What can I help with?"}}`
+			reply = `{"message":{"content":"Hi! What can I help with?"},"done":true}`
 		case 2:
 			if len(body.Messages) != 4 || body.Messages[2].Content != "Hi! What can I help with?" {
 				t.Fatalf("expected the greeting in the conversation, got %+v", body.Messages)
 			}
-			reply = `{"message":{"tool_calls":[{"function":{"name":"brightness","arguments":{"action":"up"}}},{"function":{"name":"open_app","arguments":{"name":"Calculator"}}}]}}`
+			reply = `{"message":{"tool_calls":[{"function":{"name":"brightness","arguments":{"action":"up"}}},{"function":{"name":"open_app","arguments":{"name":"Calculator"}}}]},"done":true}`
 		case 3:
 			if len(body.Messages) != 6 ||
 				body.Messages[4].Role != "assistant" ||
 				!strings.Contains(body.Messages[4].Content, "Nothing actually changed.\nbrightness {\"action\":\"up\"}\nopen_app {\"name\":\"Calculator\"}") {
 				t.Fatalf("expected both dry-run tool results in order, got %+v", body.Messages)
 			}
-			reply = `{"message":{"content":"I previewed raising the brightness and opening Calculator."}}`
+			reply = `{"message":{"content":"I previewed raising the brightness and opening Calculator."},"done":true}`
 		default:
 			t.Fatal("unexpected extra chat request")
 		}

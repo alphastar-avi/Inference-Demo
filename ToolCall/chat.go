@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -21,9 +22,17 @@ type controller struct {
 }
 
 type turnResult struct {
-	reply   string
-	actions []result
-	err     error
+	reply       string
+	actions     []result
+	generations []generationStats
+	trace       []toolEvent
+	err         error
+}
+
+type toolEvent struct {
+	call    toolFunctionCall
+	at      time.Time
+	outcome string
 }
 
 const politePrefix = `^(?:(?:can you|could you|would you|please) )*`
@@ -70,38 +79,43 @@ func (c *controller) handle(ctx context.Context, input string) turnResult {
 	if err != nil {
 		return turnResult{err: err}
 	}
+	response := turnResult{generations: []generationStats{reply.stats}}
 	if len(reply.ToolCalls) == 0 && len(available) > 0 && actionRequest.MatchString(normalized) {
 		retry, err := c.ollama.chat(ctx, actionPrompt, []message{user}, available)
 		if err != nil {
-			return turnResult{err: err}
+			response.err = err
+			return response
 		}
 		reply = retry
+		response.generations = append(response.generations, retry.stats)
 		if len(reply.ToolCalls) == 0 {
 			reply.Content = "I couldn’t select a tool for that request. Try naming the app or setting."
 		}
 	}
 
 	if len(reply.ToolCalls) > maxToolCalls {
-		reply = message{Role: "assistant", Content: fmt.Sprintf("Ask for up to %d actions at a time.", maxToolCalls)}
+		reply.message = message{Role: "assistant", Content: fmt.Sprintf("Ask for up to %d actions at a time.", maxToolCalls)}
 	}
 	if len(reply.ToolCalls) == 0 {
 		if reply.Content == "" {
 			reply.Content = "I didn’t get a reply. Try again or use /help for examples."
 		}
-		c.remember([]message{user, reply})
-		return turnResult{reply: reply.Content}
+		c.remember([]message{user, reply.message})
+		response.reply = reply.Content
+		return response
 	}
 
 	// Display real results immediately. Keep them in the conversation so
 	// Ollama can refer to what happened on the user's next turn.
 	if len(reply.ToolCalls) == 1 {
 		if err := checkAbsoluteLevel(normalized, &reply.ToolCalls[0]); err != nil {
-			return turnResult{err: err}
+			response.trace = append(response.trace, toolEvent{reply.ToolCalls[0].Function, time.Now(), "Rejected"})
+			response.err = err
+			return response
 		}
 	}
 	reply.Content = ""
-	history := []message{user, reply}
-	var response turnResult
+	history := []message{user, reply.message}
 	var summary []string
 	if c.dryRun {
 		history = []message{user}
@@ -113,8 +127,15 @@ func (c *controller) handle(ctx context.Context, input string) turnResult {
 			action.err = ctx.Err()
 			response.err = ctx.Err()
 		} else {
+			event := toolEvent{call: call.Function, at: time.Now(), outcome: "Done"}
 			action = execute(ctx, call, c.dryRun)
+			if action.err != nil {
+				event.outcome = "Error"
+			} else if c.dryRun {
+				event.outcome = "Preview"
+			}
 			response.actions = append(response.actions, action)
+			response.trace = append(response.trace, event)
 		}
 		content := action.text
 		if action.err != nil {
@@ -123,7 +144,7 @@ func (c *controller) handle(ctx context.Context, input string) turnResult {
 		summary = append(summary, cleanText(content))
 		if !c.dryRun {
 			history = append(history, message{
-				Role: "tool", ToolName: call.Function.Name, Content: cleanText(content),
+				Role: "tool", ToolName: call.Function.Name, ToolCallID: call.ID, Content: cleanText(content),
 			})
 		}
 	}

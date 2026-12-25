@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 type testResponse string
@@ -23,11 +24,14 @@ func TestToolResponseFormats(t *testing.T) {
 		want     []string
 		text     string
 	}{
-		{`{"message":{"content":"Hi! What would you like to do?"}}`, nil, "Hi! What would you like to do?"},
-		{`{"message":{"tool_calls":[{"function":{"name":"open_app","arguments":{"name":"Safari"}}}]}}`, []string{"open_app"}, ""},
-		{`{"message":{"content":"{\"name\":\"system_status\",\"arguments\":{\"item\":\"battery\"}}"}}`, []string{"system_status"}, ""},
-		{`{"message":{"content":"You can use {\"name\":\"open_app\",\"arguments\":{\"name\":\"Safari\"}}"}}`, nil, `You can use {"name":"open_app","arguments":{"name":"Safari"}}`},
-		{`{"message":{"tool_calls":[{"function":{"name":"brightness","arguments":{"action":"up"}}},{"function":{"name":"open_app","arguments":{"name":"Calculator"}}}]}}`, []string{"brightness", "open_app"}, ""},
+		{`{"message":{"content":"Hi! "}}
+{"message":{"content":"What would you like to do?"},"done":true}`, nil, "Hi! What would you like to do?"},
+		{`{"message":{"tool_calls":[{"function":{"name":"open_app","arguments":{"name":"Safari"}}}]},"done":true}`, []string{"open_app"}, ""},
+		{`{"message":{"content":"{\"name\":\"system_status\",\"arguments\":{\"item\":\"battery\"}}"},"done":true}`, []string{"system_status"}, ""},
+		{`{"message":{"content":"You can use {\"name\":\"open_app\",\"arguments\":{\"name\":\"Safari\"}}"},"done":true}`, nil, `You can use {"name":"open_app","arguments":{"name":"Safari"}}`},
+		{`{"message":{"tool_calls":[{"id":"first","function":{"name":"brightness","arguments":{"action":"up"}}}]}}
+{"message":{"tool_calls":[{"id":"second","function":{"name":"open_app","arguments":{"name":"Calculator"}}}]}}
+{"done":true}`, []string{"brightness", "open_app"}, ""},
 	}
 	for _, tt := range cases {
 		o := newOllama("qwen3:0.6b")
@@ -42,5 +46,29 @@ func TestToolResponseFormats(t *testing.T) {
 				t.Errorf("call %d: got %q, want %q", i, got.ToolCalls[i].Function.Name, name)
 			}
 		}
+	}
+}
+
+func TestOllamaTiming(t *testing.T) {
+	o := newOllama("qwen3:0.6b")
+	o.client.Transport = testResponse(`{"message":{"thinking":"omitted from reply"}}
+{"message":{"content":"Hi"}}
+{"done":true,"load_duration":5000000,"eval_count":10,"eval_duration":20000000}`)
+	got, err := o.chat(context.Background(), systemPrompt, nil, tools)
+	if err != nil || got.Content != "Hi" {
+		t.Fatalf("response: %+v (%v)", got, err)
+	}
+	s := got.stats
+	if s.firstOutput <= 0 || s.firstReply < s.firstOutput || s.elapsed < s.firstReply ||
+		s.load != 5*time.Millisecond || s.meanTokenTime() != 2*time.Millisecond {
+		t.Fatalf("incorrect metrics: %+v", s)
+	}
+}
+
+func TestRejectIncompleteStream(t *testing.T) {
+	o := newOllama("qwen3:0.6b")
+	o.client.Transport = testResponse(`{"message":{"tool_calls":[{"id":"first","function":{"name":"open_app","arguments":{"name":"Safari"}}}]}}`)
+	if got, err := o.chat(context.Background(), systemPrompt, nil, tools); err == nil || len(got.ToolCalls) > 0 {
+		t.Fatalf("accepted tool call from a stream without a final frame: %+v (%v)", got, err)
 	}
 }

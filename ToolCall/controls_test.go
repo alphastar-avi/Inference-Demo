@@ -30,7 +30,7 @@ func TestExecuteDryRun(t *testing.T) {
 	}
 	for _, tt := range cases {
 		t.Run(tt.name+" "+tt.args, func(t *testing.T) {
-			call := toolCall{toolFunctionCall{tt.name, json.RawMessage(tt.args)}}
+			call := toolCall{Function: toolFunctionCall{tt.name, json.RawMessage(tt.args)}}
 			got := execute(context.Background(), call, true)
 			if tt.want == "" && got.err == nil {
 				t.Fatal("expected tool call to be rejected")
@@ -75,7 +75,7 @@ func TestCheckAbsoluteLevel(t *testing.T) {
 		{"turn the volume down by 35%", `{"action":"down","percent":35}`, `{"action":"down","percent":35}`},
 	}
 	for _, tt := range cases {
-		call := toolCall{toolFunctionCall{"volume", json.RawMessage(tt.reply)}}
+		call := toolCall{Function: toolFunctionCall{"volume", json.RawMessage(tt.reply)}}
 		err := checkAbsoluteLevel(tt.request, &call)
 		if tt.want == "" && err == nil {
 			t.Errorf("%q with %s should have been rejected", tt.request, tt.reply)

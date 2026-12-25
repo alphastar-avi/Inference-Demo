@@ -14,7 +14,7 @@ import (
 
 const ollamaURL = "http://127.0.0.1:11434/api/chat"
 
-const systemPrompt = `You operate macOS for the user. Use tools for requests to open apps, change brightness or volume, or check battery. Use the app's full name. Mute and unmute affect audio output. Battery questions ask about system power. A question starting with "how do I" or "how can I" asks for instructions and needs no tool. Answer greetings and general questions directly, in plain text. If asked what you can do, say you can open apps, change screen brightness, control output volume and mute, and check battery. Ask a question if you need details. If the user requests multiple actions, call each tool in order. Only confirmed tool results establish what happened. When a request mentions two apps to open, call open_app once for each application.`
+const systemPrompt = `You operate macOS for the user. Use tools for requests to open apps, change brightness or volume, or check battery. Use the app's full name. Mute and unmute affect audio output. Battery questions ask about system power. A question starting with "how do I" or "how can I" asks for instructions and needs no tool. Answer greetings and general questions directly, in plain text. If asked what you can do, say you can open apps, change screen brightness, control output volume and mute, and check battery. Ask a question if you need details. If the user requests multiple actions, call each tool in order. Only confirmed tool results establish what happened. When a request mentions two apps to open, call open_app once for each application. Say when a requested action is unavailable. Opening an app gives no access to its contents or buttons.`
 
 const actionPrompt = `You operate macOS for the user. Use a tool for a single request to open an app, change brightness or volume, or check battery. Use the app's full name. Mute and unmute affect audio output. Battery questions ask about system power. A question starting with "how do I" or "how can I" asks for instructions and needs no tool. Unsupported requests need no tool.`
 
@@ -24,6 +24,7 @@ type toolFunctionCall struct {
 }
 
 type toolCall struct {
+	ID       string           `json:"id,omitempty"`
 	Function toolFunctionCall `json:"function"`
 }
 
@@ -78,16 +79,52 @@ var tools = []tool{
 }
 
 type message struct {
-	Role      string     `json:"role"`
-	Content   string     `json:"content,omitempty"`
-	ToolName  string     `json:"tool_name,omitempty"`
-	ToolCalls []toolCall `json:"tool_calls,omitempty"`
+	Role       string     `json:"role"`
+	Content    string     `json:"content,omitempty"`
+	ToolName   string     `json:"tool_name,omitempty"`
+	ToolCalls  []toolCall `json:"tool_calls,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
 }
 
 type ollama struct {
 	model  string
 	url    string
 	client *http.Client
+	think  bool
+}
+
+type generationStats struct {
+	firstOutput time.Duration
+	firstReply  time.Duration
+	elapsed     time.Duration
+	load        time.Duration
+	decode      time.Duration
+	tokens      int
+}
+
+func (s generationStats) meanTokenTime() time.Duration {
+	if s.tokens <= 0 {
+		return 0
+	}
+	return s.decode / time.Duration(s.tokens)
+}
+
+type generation struct {
+	message
+	stats generationStats
+}
+
+type chatChunk struct {
+	Message struct {
+		message
+		Thinking string `json:"thinking"`
+	} `json:"message"`
+	Error      string        `json:"error"`
+	Done       bool          `json:"done"`
+	DoneReason string        `json:"done_reason"`
+	Load       time.Duration `json:"load_duration"`
+	Decode     time.Duration `json:"eval_duration"`
+	Tokens     int           `json:"eval_count"`
 }
 
 func newOllama(model string) ollama {
@@ -102,8 +139,12 @@ func newOllama(model string) ollama {
 	}
 }
 
-func (o ollama) chat(ctx context.Context, prompt string, history []message, available []tool) (message, error) {
+func (o ollama) chat(ctx context.Context, prompt string, history []message, available []tool) (generation, error) {
 	messages := append([]message{{Role: "system", Content: prompt}}, history...)
+	tokenLimit := 256
+	if o.think {
+		tokenLimit = 1024
+	}
 	body, err := json.Marshal(struct {
 		Model    string         `json:"model"`
 		Messages []message      `json:"messages"`
@@ -112,68 +153,109 @@ func (o ollama) chat(ctx context.Context, prompt string, history []message, avai
 		Think    bool           `json:"think"`
 		Options  map[string]any `json:"options"`
 	}{
-		Model: o.model, Messages: messages,
-		Tools: available, Options: map[string]any{"temperature": 0, "num_predict": 256},
+		Model: o.model, Messages: messages, Stream: true, Think: o.think,
+		Tools: available, Options: map[string]any{"temperature": 0, "num_predict": tokenLimit},
 	})
 	if err != nil {
-		return message{}, err
+		return generation{}, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.url, bytes.NewReader(body))
 	if err != nil {
-		return message{}, err
+		return generation{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	started := time.Now()
 	response, err := o.client.Do(req)
 	if err != nil {
 		switch {
 		case ctx.Err() != nil:
-			return message{}, ctx.Err()
+			return generation{}, ctx.Err()
 		case errors.Is(err, context.DeadlineExceeded):
-			return message{}, errors.New("Ollama timed out. Try again once the model has loaded.")
+			return generation{}, errors.New("Ollama timed out. Try again once the model has loaded.")
 		default:
-			return message{}, fmt.Errorf("cannot reach Ollama at 127.0.0.1:11434. Open the Ollama app or run ollama serve (%w)", err)
+			return generation{}, fmt.Errorf("cannot reach Ollama at 127.0.0.1:11434. Open the Ollama app or run ollama serve (%w)", err)
 		}
 	}
 	defer response.Body.Close()
 
-	var reply struct {
-		Message message `json:"message"`
-		Error   string  `json:"error"`
-	}
-	err = json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&reply)
+	decoder := json.NewDecoder(io.LimitReader(response.Body, 1<<20))
 	if response.StatusCode != http.StatusOK {
+		var reply chatChunk
+		_ = decoder.Decode(&reply)
 		switch {
 		case response.StatusCode == http.StatusNotFound:
-			return message{}, fmt.Errorf("Ollama could not find %q. Run ollama pull %s", o.model, o.model)
+			return generation{}, fmt.Errorf("Ollama could not find %q. Run ollama pull %s", o.model, o.model)
 		case reply.Error != "":
-			return message{}, fmt.Errorf("Ollama: %s", reply.Error)
+			return generation{}, fmt.Errorf("Ollama: %s", reply.Error)
 		default:
-			return message{}, fmt.Errorf("Ollama returned HTTP %d", response.StatusCode)
+			return generation{}, fmt.Errorf("Ollama returned HTTP %d", response.StatusCode)
 		}
 	}
+	reply, err := readGeneration(decoder, started)
 	if err != nil {
-		return message{}, fmt.Errorf("read Ollama response: %w", err)
+		return generation{}, err
 	}
-	if reply.Error != "" {
-		return message{}, fmt.Errorf("Ollama: %s", reply.Error)
-	}
-	msg := reply.Message
-	msg.Role = "assistant"
-	msg.Content = strings.TrimSpace(cleanText(msg.Content))
+	reply.Content = strings.TrimSpace(cleanText(reply.Content))
 	if len(available) == 0 {
-		msg.ToolCalls = nil
-	} else if len(msg.ToolCalls) == 0 {
+		reply.ToolCalls = nil
+	} else if len(reply.ToolCalls) == 0 {
 		// Qwen 0.6B sometimes puts a complete function object in the reply text.
 		var call toolFunctionCall
-		if err := decodeArgs(json.RawMessage(msg.Content), &call); err == nil && len(call.Arguments) != 0 {
+		if err := decodeArgs(json.RawMessage(reply.Content), &call); err == nil && len(call.Arguments) != 0 {
 			for _, definition := range available {
 				if call.Name == definition.Function.Name {
-					msg.ToolCalls = []toolCall{{Function: call}}
-					msg.Content = ""
+					reply.ToolCalls = []toolCall{{Function: call}}
+					reply.Content = ""
 					break
 				}
 			}
 		}
 	}
-	return msg, nil
+	return reply, nil
+}
+
+func readGeneration(decoder *json.Decoder, started time.Time) (generation, error) {
+	reply := generation{message: message{Role: "assistant"}}
+	var content strings.Builder
+	callsByID := make(map[string]int)
+	for {
+		var chunk chatChunk
+		if err := decoder.Decode(&chunk); err != nil {
+			if err == io.EOF {
+				return generation{}, errors.New("Ollama closed the stream before completing the reply")
+			}
+			return generation{}, fmt.Errorf("read Ollama stream: %w", err)
+		}
+		if chunk.Error != "" {
+			return generation{}, fmt.Errorf("Ollama: %s", chunk.Error)
+		}
+		elapsed := time.Since(started)
+		output := chunk.Message.Content != "" || len(chunk.Message.ToolCalls) > 0
+		if reply.stats.firstOutput == 0 && (output || chunk.Message.Thinking != "") {
+			reply.stats.firstOutput = elapsed
+		}
+		if reply.stats.firstReply == 0 && output {
+			reply.stats.firstReply = elapsed
+		}
+		content.WriteString(chunk.Message.Content)
+		for _, call := range chunk.Message.ToolCalls {
+			if index, exists := callsByID[call.ID]; exists {
+				reply.ToolCalls[index] = call
+				continue
+			}
+			if call.ID != "" {
+				callsByID[call.ID] = len(reply.ToolCalls)
+			}
+			reply.ToolCalls = append(reply.ToolCalls, call)
+		}
+		if chunk.Done {
+			if chunk.DoneReason == "length" && len(reply.ToolCalls) > 0 {
+				return generation{}, errors.New("Ollama hit its output limit while generating tool calls")
+			}
+			reply.Content = content.String()
+			reply.stats.elapsed = elapsed
+			reply.stats.load, reply.stats.decode, reply.stats.tokens = chunk.Load, chunk.Decode, chunk.Tokens
+			return reply, nil
+		}
+	}
 }
