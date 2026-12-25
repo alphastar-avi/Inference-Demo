@@ -90,10 +90,11 @@ type message struct {
 }
 
 type ollama struct {
-	model  string
-	url    string
-	client *http.Client
-	think  bool
+	model   string
+	url     string
+	client  *http.Client
+	think   bool
+	session *modelSession
 }
 
 type generationStats struct {
@@ -147,20 +148,30 @@ func newOllama(model string) ollama {
 }
 
 func (o ollama) chat(ctx context.Context, prompt string, history []message, available []tool) (generation, error) {
+	var keepAlive string
+	if o.session != nil {
+		var err error
+		keepAlive, err = o.session.begin(ctx, o)
+		if err != nil {
+			return generation{}, err
+		}
+		defer o.session.active.Done()
+	}
 	messages := append([]message{{Role: "system", Content: prompt}}, history...)
 	tokenLimit := 256
 	if o.think {
 		tokenLimit = 1024
 	}
 	body, err := json.Marshal(struct {
-		Model    string         `json:"model"`
-		Messages []message      `json:"messages"`
-		Tools    []tool         `json:"tools,omitempty"`
-		Stream   bool           `json:"stream"`
-		Think    bool           `json:"think"`
-		Options  map[string]any `json:"options"`
+		Model     string         `json:"model"`
+		Messages  []message      `json:"messages"`
+		Tools     []tool         `json:"tools,omitempty"`
+		Stream    bool           `json:"stream"`
+		Think     bool           `json:"think"`
+		KeepAlive string         `json:"keep_alive,omitempty"`
+		Options   map[string]any `json:"options"`
 	}{
-		Model: o.model, Messages: messages, Stream: true, Think: o.think,
+		Model: o.model, Messages: messages, Stream: true, Think: o.think, KeepAlive: keepAlive,
 		Tools: available, Options: map[string]any{"temperature": 0, "num_predict": tokenLimit, "num_ctx": contextWindow},
 	})
 	if err != nil {

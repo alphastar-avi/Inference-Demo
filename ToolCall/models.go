@@ -32,7 +32,7 @@ func (o ollama) localToolModels(ctx context.Context) ([]localModel, int, error) 
 			RemoteModel string `json:"remote_model"`
 		} `json:"models"`
 	}
-	if err := o.modelMetadata(ctx, http.MethodGet, "/api/tags", nil, &catalog); err != nil {
+	if err := o.requestJSON(ctx, http.MethodGet, "/api/tags", nil, &catalog); err != nil {
 		return nil, 0, err
 	}
 
@@ -55,7 +55,7 @@ func (o ollama) localToolModels(ctx context.Context) ([]localModel, int, error) 
 			RemoteHost   string   `json:"remote_host"`
 			RemoteModel  string   `json:"remote_model"`
 		}
-		if err := o.modelMetadata(ctx, http.MethodPost, "/api/show", body, &details); err != nil {
+		if err := o.requestJSON(ctx, http.MethodPost, "/api/show", body, &details); err != nil {
 			unavailable++
 			continue
 		}
@@ -69,7 +69,7 @@ func (o ollama) localToolModels(ctx context.Context) ([]localModel, int, error) 
 	return models, unavailable, nil
 }
 
-func (o ollama) modelMetadata(ctx context.Context, method, path string, body []byte, out any) error {
+func (o ollama) requestJSON(ctx context.Context, method, path string, body []byte, out any) error {
 	url := strings.TrimSuffix(o.url, "/api/chat") + path
 	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
 	if err != nil {
@@ -80,14 +80,14 @@ func (o ollama) modelMetadata(ctx context.Context, method, path string, body []b
 	}
 	resp, err := o.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("could not read Ollama models: %w", err)
+		return fmt.Errorf("could not reach Ollama: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("Ollama returned HTTP %d for %s", resp.StatusCode, path)
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(out); err != nil {
-		return fmt.Errorf("read Ollama model metadata: %w", err)
+		return fmt.Errorf("read Ollama JSON response: %w", err)
 	}
 	return nil
 }

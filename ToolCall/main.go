@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -32,9 +33,15 @@ func run() int {
 		return 2
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	app := controller{ollama: newOllama(*model), dryRun: *dryRun}
+	app.ollama.session = newModelSession()
+	defer func() {
+		stop()
+		if err := app.ollama.session.unload(app.ollama); err != nil {
+			fmt.Fprintln(os.Stderr, cleanText(err.Error()))
+		}
+	}()
 	app.ollama.think = *think
 	if *ask != "" {
 		turn := app.handle(ctx, *ask)
