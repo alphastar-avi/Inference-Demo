@@ -27,8 +27,7 @@ func run() int {
 		flag.Usage()
 		return 2
 	}
-	modelName := strings.ToLower(*model)
-	if strings.HasSuffix(modelName, ":cloud") || strings.HasSuffix(modelName, "-cloud") {
+	if isCloudModel(*model) {
 		fmt.Fprintln(os.Stderr, "ToolCall requires a local Ollama model.")
 		return 2
 	}
@@ -57,9 +56,9 @@ func run() int {
 		}
 		if *metrics {
 			for i, stat := range turn.generations {
-				fmt.Fprintf(os.Stderr, "Ollama %d  TTFT %s  reply %s  decode/token %s  %d tokens  load %s  total %s\n",
+				fmt.Fprintf(os.Stderr, "Ollama %d  TTFT %s  reply %s  decode/token %s  %d generated  %d/%d prompt/context  %d/%d prior turns  load %s  total %s\n",
 					i+1, formatTiming(stat.firstOutput), formatTiming(stat.firstReply),
-					formatTiming(stat.meanTokenTime()), stat.tokens,
+					formatTiming(stat.meanTokenTime()), stat.tokens, stat.promptTokens, contextWindow, stat.priorTurns, contextTurns,
 					formatTiming(stat.load), formatTiming(stat.elapsed))
 			}
 			if len(turn.generations) == 0 && turn.err == nil {

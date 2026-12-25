@@ -40,6 +40,8 @@ const politePrefix = `^(?:(?:can you|could you|would you|please) )*`
 var (
 	missingAppName = regexp.MustCompile(politePrefix + `(?:open|launch) (?:(?:an|another|a different|some|the) )?(?:app|application)(?: please)?[.?!]*$`)
 	actionRecap    = regexp.MustCompile(`^(?:what (?:did|have) you (?:just )?(?:do|done|change|run|open)|did you (?:actually )?(?:change|open|run|set|increase|decrease|mute|unmute))\b`)
+	textQuestion   = regexp.MustCompile(politePrefix + `(?:what (?:is|are|does|was)|who (?:is|are|was)|why|define|explain|write|tell me about)\b`)
+	statusQuestion = regexp.MustCompile(`\b(?:my|the|current|remaining) (?:battery|brightness|volume)\b`)
 	// Retry only direct actions when the model returns prose in place of a call.
 	actionRequest = regexp.MustCompile(politePrefix +
 		`(?:(?:open|launch) .+|mute\b|unmute\b|dim\b|how much battery\b|battery (?:status|life|percentage)\b|` +
@@ -66,8 +68,15 @@ func (c *controller) handle(ctx context.Context, input string) turnResult {
 		return turnResult{reply: reply}
 	}
 	available := tools
-	if isInstructionQuestion(normalized) {
+	prompt := systemPrompt
+	if isInstructionQuestion(normalized) ||
+		(textQuestion.MatchString(normalized) && !actionRequest.MatchString(normalized) && !statusQuestion.MatchString(normalized)) {
 		available = nil
+		prompt = textPrompt
+	}
+	levels, err := explicitLevels(normalized)
+	if err != nil {
+		return turnResult{err: err}
 	}
 
 	var conversation []message
@@ -75,12 +84,19 @@ func (c *controller) handle(ctx context.Context, input string) turnResult {
 		conversation = append(conversation, turn...)
 	}
 	conversation = append(conversation, user)
-	reply, err := c.ollama.chat(ctx, systemPrompt, conversation, available)
+	reply, err := c.ollama.chat(ctx, prompt, conversation, available)
 	if err != nil {
 		return turnResult{err: err}
 	}
+	reply.stats.priorTurns = len(c.history)
 	response := turnResult{generations: []generationStats{reply.stats}}
-	if len(reply.ToolCalls) == 0 && len(available) > 0 && actionRequest.MatchString(normalized) {
+	if len(levels) > 0 {
+		reply.ToolCalls, err = c.resolveLevels(ctx, levels, reply.ToolCalls, &response)
+		if err != nil {
+			response.err = err
+			return response
+		}
+	} else if len(reply.ToolCalls) == 0 && len(available) > 0 && actionRequest.MatchString(normalized) {
 		retry, err := c.ollama.chat(ctx, actionPrompt, []message{user}, available)
 		if err != nil {
 			response.err = err
@@ -107,7 +123,7 @@ func (c *controller) handle(ctx context.Context, input string) turnResult {
 
 	// Display real results immediately. Keep them in the conversation so
 	// Ollama can refer to what happened on the user's next turn.
-	if len(reply.ToolCalls) == 1 {
+	if len(levels) == 0 && len(reply.ToolCalls) == 1 {
 		if err := checkAbsoluteLevel(normalized, &reply.ToolCalls[0]); err != nil {
 			response.trace = append(response.trace, toolEvent{reply.ToolCalls[0].Function, time.Now(), "Rejected"})
 			response.err = err

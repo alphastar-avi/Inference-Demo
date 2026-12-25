@@ -14,7 +14,7 @@ go build -o toolcall .
 ./toolcall
 ```
 
-Press Enter to send, Up and Down to recall messages, and Page Up and Page Down to scroll. Use `/help` for examples, `/trace` to toggle the side panel, or `/clear` to start a new conversation. Ctrl+C cancels a pending request or quits when idle.
+Press Enter to send, Up and Down to recall messages, and Page Up and Page Down to scroll. Use `/model` to pick an installed tool-capable model. Click a row or use Up, Down and Enter. Esc returns to chat. Use `/trace` to toggle the panel, `/trace-thinking` to toggle thinking for subsequent requests, and `/clear` to reset the conversation. Ctrl+C cancels a pending request or quits when idle.
 
 ## What to try
 
@@ -31,7 +31,7 @@ Press Enter to send, Up and Down to recall messages, and Page Up and Page Down t
 | Mute my Mac | Mutes the output |
 | How much battery is left? | Shows battery and power information from `pmset` |
 
-The model receives the last eight turns, including tool results, so you can ask follow-up questions. ToolCall accepts up to four tool calls per message. Clear the conversation with `/clear`. If the small model misses a request, try the wording in the table or use `-model <name>` to select another installed local model with tool support.
+ToolCall sends up to eight previous turns, including tool results, plus your new message. Each request asks Ollama for a 4,096-token context window. Ollama tokenizes the assembled prompt and can trim history when it exceeds the window. ToolCall accepts up to four tool calls per message. Use `/clear` to reset the transcript or `/model` to switch models for this session. [Ollama context length](https://docs.ollama.com/context-length)
 
 Brightness requires an active built-in display and a build with cgo enabled. It uses macOS’s private DisplayServices framework, so support can change with macOS updates. Some audio devices expose a fixed output level and reject volume changes.
 
@@ -47,6 +47,9 @@ The trace panel appears at 80 terminal columns or wider. It shows the last four 
 
 | Field | What it measures |
 | --- | --- |
+| Saved turns | Recent turns held by ToolCall for follow-ups |
+| Prior turns sent | Earlier turns included in the measured request. A tool-focused retry can start at zero |
+| Prompt / context | Ollama’s reported prompt token count and ToolCall’s requested context window |
 | TTFT | Time from sending the HTTP request to the first streamed output chunk, including thinking when enabled |
 | First reply | Time to the first text or tool-call chunk, shown separately when thinking comes first |
 | Decode / token | Ollama's generation duration divided by its token count |
@@ -55,7 +58,7 @@ The trace panel appears at 80 terminal columns or wider. It shows the last four 
 
 A tool call may first arrive as a complete JSON object. TTFT measures when the client first sees output. Decode / token is a mean rather than a timeline for individual tokens. [Ollama streaming](https://docs.ollama.com/capabilities/streaming) · [Chat API timing fields](https://docs.ollama.com/api/chat)
 
-Thinking is off by default. Use `-think` with a model that supports it to compare speed and tool selection. Try both commands using the same prompt.
+Thinking is off by default. Toggle it in the session with `/trace-thinking`, or start with `-think` on a model that supports it. Try both commands using the same prompt.
 
 ```sh
 ./toolcall -dry-run -metrics -ask 'Turn up the brightness and open Calculator'
@@ -64,7 +67,7 @@ Thinking is off by default. Use `-think` with a model that supports it to compar
 
 ## Local models
 
-Use `ollama show <model>` and look for `tools` under Capabilities. Tool support gives a model a way to request the same Go handlers. Accuracy still depends on the model and prompt. qwen3:0.6b is a fast demo model and can misread a request or make inaccurate claims in plain text. The trace and the macOS result are the evidence an action ran.
+The `/model` picker reads `GET /api/tags` and checks `POST /api/show` for each local model. It shows entries that advertise `tools` and skips cloud entries. The terminal equivalent is `ollama list` followed by `ollama show <model>`. Look for `tools` under Capabilities. Accuracy still depends on the model and prompt. qwen3:0.6b is a fast demo model and can misread a request or make inaccurate claims in plain text. The trace and the macOS result are the evidence an action ran. [Ollama model list API](https://docs.ollama.com/api/tags) · [Model details API](https://docs.ollama.com/api-reference/show-model-details)
 
 Run `ollama ps` after sending a message to see the loaded model and its processor placement. On the tested Mac, `qwen3:0.6b` and `gemma4:e2b` list tool support. `smollm2:135m` lists completion only. A `:cloud` tag uses a remote model. `qwen3:4b` is a larger local option with tool support. [Ollama models with tools](https://ollama.com/search?c=tools) · [Qwen3 4B](https://ollama.com/library/qwen3:4b)
 
@@ -80,10 +83,12 @@ open_app {"name":"Safari"}
 
 Use `./toolcall -dry-run` to inspect calls in the full terminal UI. Chat still uses the model in this mode. Remove `-dry-run` to run the selected tools.
 
-1. `ollama.go` sends the conversation and available tool definitions to Ollama at `127.0.0.1:11434`. Replies can contain text or tool calls. [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling)
-2. `chat.go` handles the reply. It displays conversational text or runs the selected tools in order and records their results for the next turn.
-3. `controls.go` validates each tool name and its arguments. For an app launch, it passes the name as a single argument to `/usr/bin/open`. The model has no shell access.
-4. `ui.go` displays messages and tool results. The app keeps the conversation and input recall in memory for the current session.
+1. `ui.go` receives a line from the terminal. `chat.go` makes it a `user` message and adds recent turns.
+2. `ollama.go` posts JSON to `http://127.0.0.1:11434/api/chat`. The `system` message gives behavioral instructions. The separate `tools` array supplies each function’s name, description and argument schema. Clearly informational questions use a text prompt with the tools omitted. [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling)
+3. Ollama renders the model’s prompt template, runs inference, and streams newline-delimited JSON. Go collects `message.content` or `message.tool_calls` through the final chunk. A tool call is data such as `{"function":{"name":"open_app","arguments":{"name":"Safari"}}}`.
+4. Go dispatches the allowlisted name in `controls.go` and decodes the arguments into a Go struct. The model sends JSON over HTTP. For an app launch, the Go handler invokes `/usr/bin/open` with the separate arguments `-a` and `Safari`. The handler's result is displayed and included in the next turn’s history.
+
+Ollama provides the model and tool-call format. ToolCall owns the validation, execution and history. A framework such as LangChain can provide similar tool orchestration. [LangChain tools](https://docs.langchain.com/oss/python/langchain/tools)
 
 In class, try setting volume to 35% and dry-run it, then try an out-of-range value. Trace the argument through the schema and the Go validator. Then add a read-only tool such as a macOS version lookup. Register its schema in `ollama.go`, implement its handler in `controls.go`, and verify the selected tool with `-dry-run` before executing it.
 

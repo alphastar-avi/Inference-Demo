@@ -13,10 +13,13 @@ import (
 )
 
 const ollamaURL = "http://127.0.0.1:11434/api/chat"
+const contextWindow = 4096
 
 const systemPrompt = `You operate macOS for the user. Use tools for requests to open apps, change brightness or volume, or check battery. Use the app's full name. Mute and unmute affect audio output. Battery questions ask about system power. A question starting with "how do I" or "how can I" asks for instructions and needs no tool. Answer greetings and general questions directly, in plain text. If asked what you can do, say you can open apps, change screen brightness, control output volume and mute, and check battery. Ask a question if you need details. If the user requests multiple actions, call each tool in order. Only confirmed tool results establish what happened. When a request mentions two apps to open, call open_app once for each application. Say when a requested action is unavailable. Opening an app gives no access to its contents or buttons.`
 
 const actionPrompt = `You operate macOS for the user. Use a tool for a single request to open an app, change brightness or volume, or check battery. Use the app's full name. Mute and unmute affect audio output. Battery questions ask about system power. A question starting with "how do I" or "how can I" asks for instructions and needs no tool. Unsupported requests need no tool.`
+
+const textPrompt = `You are ToolCall, a local conversational assistant. Answer general knowledge questions directly and write code examples when asked. If a name is ambiguous, ask which meaning the user intends. Avoid guessing names or dates. You can explain how to do things in text. Your macOS tools can open apps, change brightness and volume, mute or unmute, and check the battery. Those are the only available system actions. Keep replies concise.`
 
 type toolFunctionCall struct {
 	Name      string          `json:"name"`
@@ -94,12 +97,15 @@ type ollama struct {
 }
 
 type generationStats struct {
-	firstOutput time.Duration
-	firstReply  time.Duration
-	elapsed     time.Duration
-	load        time.Duration
-	decode      time.Duration
-	tokens      int
+	firstOutput  time.Duration
+	firstReply   time.Duration
+	elapsed      time.Duration
+	load         time.Duration
+	decode       time.Duration
+	tokens       int
+	promptTokens int
+	priorTurns   int
+	thinking     bool
 }
 
 func (s generationStats) meanTokenTime() time.Duration {
@@ -119,12 +125,13 @@ type chatChunk struct {
 		message
 		Thinking string `json:"thinking"`
 	} `json:"message"`
-	Error      string        `json:"error"`
-	Done       bool          `json:"done"`
-	DoneReason string        `json:"done_reason"`
-	Load       time.Duration `json:"load_duration"`
-	Decode     time.Duration `json:"eval_duration"`
-	Tokens     int           `json:"eval_count"`
+	Error        string        `json:"error"`
+	Done         bool          `json:"done"`
+	DoneReason   string        `json:"done_reason"`
+	Load         time.Duration `json:"load_duration"`
+	Decode       time.Duration `json:"eval_duration"`
+	Tokens       int           `json:"eval_count"`
+	PromptTokens int           `json:"prompt_eval_count"`
 }
 
 func newOllama(model string) ollama {
@@ -154,7 +161,7 @@ func (o ollama) chat(ctx context.Context, prompt string, history []message, avai
 		Options  map[string]any `json:"options"`
 	}{
 		Model: o.model, Messages: messages, Stream: true, Think: o.think,
-		Tools: available, Options: map[string]any{"temperature": 0, "num_predict": tokenLimit},
+		Tools: available, Options: map[string]any{"temperature": 0, "num_predict": tokenLimit, "num_ctx": contextWindow},
 	})
 	if err != nil {
 		return generation{}, err
@@ -195,6 +202,7 @@ func (o ollama) chat(ctx context.Context, prompt string, history []message, avai
 	if err != nil {
 		return generation{}, err
 	}
+	reply.stats.thinking = o.think
 	reply.Content = strings.TrimSpace(cleanText(reply.Content))
 	if len(available) == 0 {
 		reply.ToolCalls = nil
@@ -255,6 +263,7 @@ func readGeneration(decoder *json.Decoder, started time.Time) (generation, error
 			reply.Content = content.String()
 			reply.stats.elapsed = elapsed
 			reply.stats.load, reply.stats.decode, reply.stats.tokens = chunk.Load, chunk.Decode, chunk.Tokens
+			reply.stats.promptTokens = chunk.PromptTokens
 			return reply, nil
 		}
 	}

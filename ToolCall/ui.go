@@ -37,13 +37,16 @@ type ui struct {
 	log    viewport.Model
 	cancel context.CancelFunc
 
-	entries   []activity
-	history   []string
-	recall    int
-	draft     string
-	showTrace bool
-	lastReply *turnResult
-	toolTrace []toolEvent
+	entries           []activity
+	history           []string
+	recall            int
+	draft             string
+	showTrace         bool
+	lastReply         *turnResult
+	toolTrace         []toolEvent
+	savedTurns        int
+	picker            modelPicker
+	thinkingAvailable *bool
 
 	cols, rows int
 	accent     lipgloss.Style
@@ -94,6 +97,9 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setColors(msg.IsDark())
 		m.refresh(m.log.AtBottom())
 		return m, nil
+	case modelsLoaded:
+		m.loadPicker(msg)
+		return m, nil
 	case turnResult:
 		m.cancel()
 		m.cancel = nil
@@ -103,6 +109,7 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.entries[len(m.entries)-1].result = &msg
 		m.lastReply = &msg
+		m.savedTurns = len(m.app.history)
 		m.toolTrace = append(m.toolTrace, msg.trace...)
 		if len(m.toolTrace) > 4 {
 			m.toolTrace = m.toolTrace[len(m.toolTrace)-4:]
@@ -110,6 +117,10 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refresh(true)
 		return m, nil
 	case tea.KeyPressMsg:
+		if m.picker.open {
+			m.updatePicker(msg)
+			return m, nil
+		}
 		switch msg.String() {
 		case "ctrl+c":
 			if m.cancel != nil {
@@ -131,6 +142,11 @@ func (m *ui) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case "pgup", "pgdown":
 			m.log, _ = m.log.Update(msg)
+			return m, nil
+		}
+	case tea.MouseClickMsg:
+		if m.picker.open {
+			m.updatePicker(msg)
 			return m, nil
 		}
 	}
@@ -160,15 +176,29 @@ func (m *ui) submit() tea.Cmd {
 		m.app.history = nil
 		m.lastReply = nil
 		m.toolTrace = nil
+		m.savedTurns = 0
 		m.refresh(true)
 		return nil
 	case "/trace":
 		m.showTrace = !m.showTrace
 		m.resize()
 		return nil
+	case "/trace-thinking":
+		text := "Thinking is unavailable for this model."
+		if m.thinkingAvailable == nil || *m.thinkingAvailable {
+			m.app.ollama.think = !m.app.ollama.think
+			text = "Thinking off for the next request."
+			if m.app.ollama.think {
+				text = "Thinking on for the next request."
+			}
+		}
+		m.appendEntry(activity{request, &turnResult{reply: text}})
+		return nil
+	case "/model":
+		return m.openModelPicker()
 	case "/help":
 		m.appendEntry(activity{request, &turnResult{reply: strings.Join(examples, "\n") +
-			"\n\n/trace toggles the panel at 80 columns or wider.\n/clear starts a new conversation. /quit exits.\nUp/Down recalls messages. Page Up/Down scrolls."}})
+			"\n\n/model opens the local model picker. /trace-thinking toggles thinking.\n/trace toggles the panel at 80 columns or wider.\n/clear starts a new conversation. /quit exits.\nUp/Down recalls messages. Page Up/Down scrolls."}})
 		return nil
 	}
 
@@ -309,18 +339,27 @@ func (m *ui) View() tea.View {
 		keys = "Ctrl+C cancel"
 	}
 	if width >= 68 && m.cancel == nil {
-		keys = "↑↓ history  ·  /trace  ·  /help  ·  Ctrl+C quit"
+		keys = "↑↓ history  ·  /model  ·  /trace  ·  /help  ·  Ctrl+C quit"
 	}
-	footer := align(width, m.muted.Render(status), m.muted.Render(keys))
 	body := m.log.View()
-	if m.traceVisible() {
+	input := m.input.View()
+	if m.picker.open {
+		body = m.pickerView()
+		input = ""
+		status, keys = "Click or Enter to select", "↑↓ move  ·  Esc back"
+	} else if m.traceVisible() {
 		divider := m.rule.Render(strings.TrimSuffix(strings.Repeat(" │ \n", m.log.Height()), "\n"))
 		body = lipgloss.JoinHorizontal(lipgloss.Top, body, divider, m.traceView())
 	}
-	content := strings.Join([]string{header, rule, "", body, "", rule, m.input.View(), footer}, "\n")
+	footer := align(width, m.muted.Render(status), m.muted.Render(keys))
+	content := strings.Join([]string{header, rule, "", body, "", rule, input, footer}, "\n")
 	padding := strings.Repeat(" ", margin)
 	view := tea.NewView(padding + strings.ReplaceAll(content, "\n", "\n"+padding))
 	view.AltScreen = true
+	if m.picker.open {
+		view.MouseMode = tea.MouseModeCellMotion
+		return view
+	}
 	view.Cursor = m.input.Cursor()
 	if view.Cursor != nil {
 		view.Cursor.X += margin

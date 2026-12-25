@@ -27,10 +27,12 @@ func (m *ui) traceView() string {
 	lines := []string{
 		align(traceWidth, m.accent.Bold(true).Render("Trace"), m.muted.Render("/trace")),
 		m.muted.Render(thinking),
+		m.traceMetric("Saved turns", fmt.Sprintf("%d / %d", m.savedTurns, contextTurns)),
 		"",
 	}
 	switch {
 	case m.lastReply == nil:
+		lines = append(lines, m.traceMetric("Context window", fmt.Sprintf("%d tokens", contextWindow)))
 		lines = append(lines, m.muted.Render("Waiting for a message"))
 	case len(m.lastReply.generations) == 0:
 		if m.lastReply.err == nil {
@@ -44,6 +46,13 @@ func (m *ui) traceView() string {
 		if count > 1 {
 			lines = append(lines, m.muted.Render(fmt.Sprintf("Latest of %d Ollama calls", count)))
 		}
+		if s.thinking != m.app.ollama.think {
+			lines = append(lines, m.muted.Render("Timing from prior mode"))
+		}
+		lines = append(lines,
+			m.traceMetric("Prompt / context", fmt.Sprintf("%d / %d", s.promptTokens, contextWindow)),
+			m.traceMetric("Prior turns sent", fmt.Sprintf("%d / %d", s.priorTurns, contextTurns)),
+		)
 		lines = append(lines, m.traceMetric("TTFT", formatTiming(s.firstOutput)))
 		if s.firstReply != s.firstOutput {
 			lines = append(lines, m.traceMetric("First reply", formatTiming(s.firstReply)))
