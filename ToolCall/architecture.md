@@ -6,14 +6,14 @@ ToolCall is an Ollama client and a desktop tool runner. The model chooses from s
 
 | Path | Responsibility |
 | --- | --- |
-| [ToolCall/main.go](ToolCall/main.go) | Flags, signal context, terminal or one-shot entry point, and shutdown |
-| [ToolCall/ui.go](ToolCall/ui.go), [trace.go](ToolCall/trace.go), [picker.go](ToolCall/picker.go) | Bubble Tea input, slash commands, timings, call log, and model picker |
-| [ToolCall/chat.go](ToolCall/chat.go), [levels.go](ToolCall/levels.go) | Conversation state, chat versus action routing, focused retries, and explicit percentage checks |
-| [ToolCall/ollama.go](ToolCall/ollama.go) | Tool schemas, request encoding, streamed response collection, and generation statistics |
-| [ToolCall/models.go](ToolCall/models.go), [session.go](ToolCall/session.go) | Local model discovery and model lifetime |
-| [ToolCall/controls.go](ToolCall/controls.go) | Go argument decoding, validation, dry-run output, and tool dispatch |
-| [ToolCall/controls_darwin.go](ToolCall/controls_darwin.go), [brightness_darwin.go](ToolCall/brightness_darwin.go) | macOS handlers |
-| [ToolCall/controls_windows.go](ToolCall/controls_windows.go), [windows/](ToolCall/windows/) | Windows handlers and embedded PowerShell scripts |
+| [ToolCall/main.go](main.go) | Flags, signal context, terminal or one-shot entry point, and shutdown |
+| [ToolCall/ui.go](ui.go), [trace.go](trace.go), [picker.go](picker.go) | Bubble Tea input, slash commands, timings, call log, and model picker |
+| [ToolCall/chat.go](chat.go), [levels.go](levels.go) | Conversation state, chat versus action routing, focused retries, and explicit percentage checks |
+| [ToolCall/ollama.go](ollama.go) | Tool schemas, request encoding, streamed response collection, and generation statistics |
+| [ToolCall/models.go](models.go), [session.go](session.go) | Local model discovery and model lifetime |
+| [ToolCall/controls.go](controls.go) | Go argument decoding, validation, dry-run output, and tool dispatch |
+| [ToolCall/controls_darwin.go](controls_darwin.go), [brightness_darwin.go](brightness_darwin.go) | macOS handlers |
+| [ToolCall/controls_windows.go](controls_windows.go), [windows/](windows/) | Windows handlers and embedded PowerShell scripts |
 
 The repository root is the Git root. The Go module root is `ToolCall/`. Build and test from that directory. The terminal header reports the platform from `runtime.GOOS`. Go selects the backend by filename suffix and build constraints. Other platforms can chat and inspect dry-run calls.
 
@@ -78,3 +78,10 @@ Before the first chat call for a model the session checks `/api/ps`. It marks th
 4. Verify the call with `-dry-run -ask`, and add a focused regression test for input validation or streaming when needed. Then verify the actual operating system behavior on hardware.
 
 The Go unit tests use a mock Ollama HTTP transport. GitHub Actions verifies the Go module on macOS and Windows, parses the Windows PowerShell scripts, and compiles the audio interop on Windows. Desktop app launch, volume, and laptop panel tests still require a signed-in hardware session.
+
+
+## Verification on a new machine
+
+Follow [Check this laptop](README.md#check-this-laptop). When helping someone remotely, report the OS and architecture, build and test results, Ollama availability, dry-run results, and any live operations that were actually verified. Windows CI checks compilation and PowerShell syntax, including the audio interop adapter. Actual launch, output volume, and laptop brightness depend on the signed-in desktop session, Windows policy, and drivers.
+
+Changes under `ToolCall/` trigger the verification workflow. Successful builds from `main` publish platform ZIPs in a commit-tagged GitHub Release. Pull requests run checks without publishing.
