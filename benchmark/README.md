@@ -1,132 +1,70 @@
 # Local inference benchmark
 
-A short streaming test for a local OpenAI-compatible chat server. Running from source requires Go 1.22+. The release binary runs without Go. Use Ollama on a laptop. Use vLLM to test a GPU server that supports batching.
+Start Ollama in one terminal and run the benchmark in another. Both the binary and `go run .` connect to an already running server.
 
-## Run a release binary
+[Install Ollama](https://ollama.com/download) and extract the [benchmark ZIP](https://github.com/alphastar-avi/Inference-Demo/releases?q=benchmark-) for your OS and CPU. The binary runs without Go.
 
-Get the ZIP for your OS and CPU from the [benchmark releases](https://github.com/alphastar-avi/Inference-Demo/releases?q=benchmark-). Extract it, open a terminal in the extracted folder, and start one local inference server as described below.
+## macOS
 
-macOS or Linux
+**Terminal 1 · Start Ollama on port 11435 with two slots**
 
 ```sh
+OLLAMA_HOST=127.0.0.1:11435 OLLAMA_NUM_PARALLEL=2 OLLAMA_CONTEXT_LENGTH=4096 ollama serve
+```
+
+**Terminal 2 · Get the model and run from the extracted ZIP folder**
+
+```sh
+OLLAMA_HOST=127.0.0.1:11435 ollama pull qwen3:0.6b
 chmod +x inference-benchmark
-./inference-benchmark
+./inference-benchmark -url http://127.0.0.1:11435 -model qwen3:0.6b -max 2
 ```
 
-Windows PowerShell
+## Windows PowerShell
 
-```powershell
-.\inference-benchmark.exe
-```
-
-## Run from source
-
-Go starts the benchmark client. Start Ollama or vLLM separately before using either launch method.
-
-From the repository root, with one server below running, enter
-
-```sh
-cd benchmark
-go run .
-```
-
-Press Enter three times for Ollama, `qwen3:0.6b` and maximum concurrency 2. Or skip the prompts with one of these commands.
-
-```sh
-go run . -url localhost:11434 -model qwen3:0.6b -max 2
-go run . -url localhost:8000 -model Qwen/Qwen3-0.6B -max 2
-```
-
-Use the exact model ID from `curl http://127.0.0.1:11434/v1/models` or change the port to 8000. Choose locally stored weights. A loopback server can still forward requests upstream.
-
-## Start one server
-
-### Ollama
-
-[Install Ollama](https://ollama.com/download). The desktop app may already be serving. If `ollama list` cannot connect, start this in another terminal.
-
-```sh
-ollama serve
-```
-
-Download the model once. The benchmark loads it during warm-up.
-
-```sh
-ollama pull qwen3:0.6b
-```
-
-Optional interactive check: `ollama run qwen3:0.6b`. Enter `/bye` to leave chat.
-
-### vLLM
-
-This example assumes Linux, a supported NVIDIA GPU, working drivers and [uv](https://docs.astral.sh/uv/getting-started/installation/). See [vLLM installation](https://docs.vllm.ai/en/stable/getting_started/quickstart/) for other hardware. Run in a separate terminal.
-
-```sh
-uv venv --python 3.12
-source .venv/bin/activate
-uv pip install vllm --torch-backend=auto
-vllm serve Qwen/Qwen3-0.6B --host 127.0.0.1 --port 8000 --max-model-len 2048 --max-num-seqs 8
-```
-
-`--max-model-len 2048` caps prompt plus output tokens per request. `--max-num-seqs 8` caps sequences processed in one scheduler iteration and is optional. Set it to 8 for a controlled sweep through concurrency 8, or to 4 to demonstrate queueing above four. vLLM schedules sequences subject to token and memory budgets. [vLLM engine arguments](https://docs.vllm.ai/en/stable/configuration/engine_args/)
-
-vLLM downloads the Hugging Face model on first use and reuses the cache. To pick a cache directory, append `--download-dir "$HOME/models/cache"`. To serve a specific folder instead, use [hf download](https://huggingface.co/docs/huggingface_hub/guides/cli) in the same environment.
-
-```sh
-hf download Qwen/Qwen3-0.6B --local-dir "$HOME/models/qwen3"
-vllm serve "$HOME/models/qwen3" --served-model-name Qwen/Qwen3-0.6B --host 127.0.0.1 --port 8000 --max-model-len 2048 --max-num-seqs 8
-```
-
-For a separate [Qwen3 tool-calling demo](https://qwen.readthedocs.io/en/stable/framework/function_call.html), append `--enable-auto-tool-choice --tool-call-parser hermes` to the serve command. This benchmark sends plain chat requests. Neither server needs tool parsing for it.
-
-## Read the table
-
-Each row runs two bursts of C simultaneous requests after one shared warm-up. At maximum 2 that means 1 warm-up + 2 single requests + 4 paired requests. Ctrl+C cancels the run.
-
-- **TTFT** measures time to first generated text, including reasoning. **ITL** estimates milliseconds per subsequent output token. **Total** includes stream completion. All three are averages over valid samples.
-- **Err** is the percentage of attempted requests that failed. **tok/s** is aggregate successful output tokens per wall second. The longest bar represents the highest throughput measured in that run.
-- **Overlap** counts bursts where all output intervals intersect, out of bursts with enough streaming events to measure. A dash indicates no comparable bursts. At concurrency above the server slot count, zero overlap can still mean some requests ran together.
-- **Suggested concurrency** favors responsive output. It requires zero errors, bounded latency and over 5% additional throughput to move up. Repeat before drawing conclusions. This tiny test cannot establish hardware capacity or compare different weight formats fairly.
-
-[Measurement details](architecture.md) · [Agent setup](setup.md) · Run tests with `go test ./...`.
-
-
-## Ollama benchmark server
-
-Plain `ollama serve` listens on port 11434 by default and uses the backend's default slot count. Most backends default to one. MLX on Metal may choose a count based on memory. An existing Ollama desktop process can already own that port.
-
-For the benchmark, start with **four slots** on a separate port. These settings apply to this server process.
-
-```sh
-OLLAMA_HOST=127.0.0.1:11435 OLLAMA_NUM_PARALLEL=4 OLLAMA_CONTEXT_LENGTH=4096 ollama serve
-```
-
-In PowerShell, set the same three environment variables before starting the server.
+**Terminal 1 · Start Ollama on port 11435 with two slots**
 
 ```powershell
 $env:OLLAMA_HOST = '127.0.0.1:11435'
-$env:OLLAMA_NUM_PARALLEL = '4'
+$env:OLLAMA_NUM_PARALLEL = '2'
 $env:OLLAMA_CONTEXT_LENGTH = '4096'
 ollama serve
 ```
 
-From another terminal, run one sweep through concurrency 1, 2 and 3. Use `-max 8` to include queueing above four slots.
+**Terminal 2 · Get the model and run from the extracted ZIP folder**
 
-```sh
-go run . -url 127.0.0.1:11435 -model qwen3:0.6b -max 3
+```powershell
+$env:OLLAMA_HOST = '127.0.0.1:11435'
+ollama pull qwen3:0.6b
+.\inference-benchmark.exe -url http://127.0.0.1:11435 -model qwen3:0.6b -max 2
 ```
 
-`-max` controls how many requests the client sends together. `OLLAMA_NUM_PARALLEL` caps how many requests a loaded model can process together. With one slot the rest wait. With two or four, the runner can batch up to that many. Extra slots grow the context cache, so start with fewer for larger models. To compare server settings, stop the test server, restart it with 1 or 2 slots, and rerun the same sweep. [Ollama FAQ](https://docs.ollama.com/faq)
+Pull the model once. Press Ctrl+C in Terminal 1 to stop the server you started.
 
-### Find and stop a server
+## Benchmark options
 
-On macOS, check the Ollama API and identify the process listening on each port.
+| Option | What to enter |
+| --- | --- |
+| `-url` | Use `http://127.0.0.1:11435` for the server above. Plain Ollama usually listens on `11434`, the client's interactive default. |
+| `-model` | Use `qwen3:0.6b` for this exercise, or enter the exact ID from the server's `/v1/models` endpoint. |
+| `-max` | Enter `1` to `8`. The client tests each level from 1 through that number. The default is 2. |
+
+If you launch without flags, type the URL for port `11435` at the endpoint prompt. For source runs with Go 1.22+, use the same flags from the repository's `benchmark` folder.
 
 ```sh
-curl -fsS http://127.0.0.1:11434/api/version
-curl -fsS http://127.0.0.1:11435/api/version
-lsof -nP -iTCP:11434 -sTCP:LISTEN
-lsof -nP -iTCP:11435 -sTCP:LISTEN
+go run . -url http://127.0.0.1:11435 -model qwen3:0.6b -max 2
 ```
 
-For a server you started in a terminal, press Ctrl+C in that terminal. If it was backgrounded, verify the PID from `lsof` with `ps -p PID -o pid,ppid,command`, then run `kill PID` with that number. For the desktop-managed server, quit Ollama from the menu bar. `ollama stop qwen3:0.6b` unloads the model from the default server while keeping the API up.
+**Try queueing.** Keep Ollama at two slots and change the client to `-max 3`. The client sends three requests together at the last level. One can wait while two run. To test four slots, stop and restart the server with `OLLAMA_NUM_PARALLEL` set to 4.
+
+**Read the result.** TTFT is time to first output. ITL estimates time per subsequent token. The bars show output tokens per second. Overlap counts bursts where all responses streamed at the same time. Some streams can overlap even when the whole burst does not.
+
+### Check the port
+
+On macOS, use `lsof -nP -iTCP:11435 -sTCP:LISTEN`. In Windows PowerShell, use `Get-NetTCPConnection -LocalPort 11435 -State Listen -ErrorAction SilentlyContinue`. If a process already owns the port, verify it or choose a spare port and use that port in both terminals. To stop the regular Ollama desktop server, quit the app from the macOS menu bar or the Windows system tray.
+
+## Additional notes for agents
+
+- The Go client sends short, streaming chat requests to `/v1/chat/completions`. It warms up once and sends two bursts per concurrency level. It never manages the server. See [architecture](architecture.md) and the [agent setup guide](setup.md).
+- For vLLM on a supported Linux GPU machine, see the [installation guide](https://docs.vllm.ai/en/stable/getting_started/quickstart/). Then run `vllm serve Qwen/Qwen3-0.6B --host 127.0.0.1 --port 8000 --max-model-len 2048 --max-num-seqs 8` and pass `-url http://127.0.0.1:8000 -model Qwen/Qwen3-0.6B` to the client. vLLM downloads the model on first use. You can also pass a local model folder and set `--served-model-name Qwen/Qwen3-0.6B`. Tool parsing is unnecessary for this benchmark.
+- For a separate Qwen3 tool-calling demo on vLLM, append `--enable-auto-tool-choice --tool-call-parser hermes`. [Qwen function calling](https://qwen.readthedocs.io/en/stable/framework/function_call.html)
