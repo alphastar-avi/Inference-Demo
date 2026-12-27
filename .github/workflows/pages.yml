@@ -1,9 +1,9 @@
-name: Publish course deck
+name: Publish course slides
 
 on:
   push:
     branches: [main]
-    paths: ['overview/**', '.github/workflows/pages.yml']
+    paths: ['overview/**', 'inference-studio/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -27,8 +27,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/configure-pages@v5
+      - name: Stage both slide decks
+        run: |
+          mkdir -p public/inference-studio
+          cp overview/index.html public/index.html
+          cp inference-studio/index.html public/inference-studio/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: overview
+          path: public
       - id: deployment
         uses: actions/deploy-pages@v4

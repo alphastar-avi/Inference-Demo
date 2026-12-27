@@ -4,6 +4,17 @@ Hands-on projects and reference material for the inference crash course.
 
 [Open the interactive course deck](https://alphastar-avi.github.io/Inference-Demo/) · [Deck source](overview/index.html)
 
+[Inside Inference](https://alphastar-avi.github.io/Inference-Demo/inference-studio/) is a focused walkthrough of LLM internals, from tokens and attention to prefill, the KV cache, and decoding. [Slide source](inference-studio/index.html)
+
+## Initial prerequisites
+
+Use the [setup guide](Agent_Setup.md) yourself or paste this whole block into Codex, Antigravity, Claude, Apple, Orange, Cat, Dog, or any agent that can run a terminal.
+
+```text
+Fetch this course setup guide and follow it on my machine. Start with the system and prerequisite check, then verify each hands-on. Give me a short status and the commands to start each lab.
+curl -fsSL https://raw.githubusercontent.com/alphastar-avi/Inference-Demo/main/Agent_Setup.md
+```
+
 ## Hands-On 1 · Local LLM in OpenCode
 
 Start Qwen3 locally and chat with it from OpenCode. The lab includes macOS and Windows setup, a ready-to-use config, and an optional vLLM server. [Open the lab](hands-on-01-opencode/)
@@ -29,9 +40,8 @@ Follow it to check or start my local server, run the benchmark and explain the r
 
 Paste this into your agent. It fetches the setup guide so the agent can choose the right build and check it on your laptop.
 
-> Fetch this guide, follow the setup for my OS and architecture, and run the dry-run check. Tell me how to start ToolCall. Ask before testing live desktop controls.
-
-```sh
+```text
+Fetch this guide, follow the setup for my OS and architecture, and run the dry-run check. Tell me how to start ToolCall. Ask before testing live desktop controls.
 curl -fsSL https://raw.githubusercontent.com/alphastar-avi/Inference-Demo/main/ToolCall/README.md
 ```
 
