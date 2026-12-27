@@ -4,6 +4,16 @@ Start Ollama in one terminal and run the benchmark in another. Both the binary a
 
 [Install Ollama](https://ollama.com/download) and extract the [benchmark ZIP](https://github.com/alphastar-avi/Inference-Demo/releases?q=benchmark-) for your OS and CPU. The binary runs without Go.
 
+## Before class
+
+With the regular Ollama app running, download the model once from either macOS Terminal or Windows PowerShell.
+
+```sh
+ollama pull qwen3:0.6b
+```
+
+The benchmark server can reuse that download when it runs as the same user with the same model store. During the exercise, set `OLLAMA_HOST` in the server terminal. The benchmark uses `-url http://127.0.0.1:11435` to reach it.
+
 ## macOS
 
 **Terminal 1 · Start Ollama on port 11435 with two slots**
@@ -12,10 +22,9 @@ Start Ollama in one terminal and run the benchmark in another. Both the binary a
 OLLAMA_HOST=127.0.0.1:11435 OLLAMA_NUM_PARALLEL=2 OLLAMA_CONTEXT_LENGTH=4096 ollama serve
 ```
 
-**Terminal 2 · Get the model and run from the extracted ZIP folder**
+**Terminal 2 · Run from the extracted ZIP folder**
 
 ```sh
-OLLAMA_HOST=127.0.0.1:11435 ollama pull qwen3:0.6b
 chmod +x inference-benchmark
 ./inference-benchmark -url http://127.0.0.1:11435 -model qwen3:0.6b -max 2
 ```
@@ -31,15 +40,13 @@ $env:OLLAMA_CONTEXT_LENGTH = '4096'
 ollama serve
 ```
 
-**Terminal 2 · Get the model and run from the extracted ZIP folder**
+**Terminal 2 · Run from the extracted ZIP folder**
 
 ```powershell
-$env:OLLAMA_HOST = '127.0.0.1:11435'
-ollama pull qwen3:0.6b
 .\inference-benchmark.exe -url http://127.0.0.1:11435 -model qwen3:0.6b -max 2
 ```
 
-Pull the model once. Press Ctrl+C in Terminal 1 to stop the server you started.
+Press Ctrl+C in Terminal 1 to stop the server you started.
 
 ## Benchmark options
 
