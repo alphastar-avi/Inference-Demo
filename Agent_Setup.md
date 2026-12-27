@@ -31,7 +31,7 @@ Run commands from the stated folder, relative to the repository root. Check the 
 
 | Lab | Run and verify | How to start later |
 | --- | --- | --- |
-| **1 · OpenCode** | From `hands-on-01-opencode/`, run `opencode run --standalone --model ollama/qwen3:0.6b "Reply with a short greeting. Do not use tools."` Expect a response from the selected model. If the CLI lacks this flag, use the interactive `/models` flow. Check the project config and retry briefly if discovery is still warming up. | From that folder run `opencode`, then choose **Ollama Qwen** in `/models`. |
+| **1 · OpenCode** | From `hands-on-01-opencode/`, run `opencode run --standalone --model ollama-qwen/qwen3:0.6b "Reply with a short greeting. Do not use tools."` Expect a response from the selected model. If the CLI lacks this flag, use the interactive `/models` flow. If the model is unavailable, check that OpenCode loaded the lab config and that the endpoint lists the model. | From that folder run `opencode`, then choose **Ollama Qwen** in `/models`. |
 | **2 · Benchmark** | From `benchmark/`, run `go run . -url http://127.0.0.1:11435 -model qwen3:0.6b -max 2`. Expect two result rows and zero request errors. | Rerun the same command or run `go run .` and enter port `11435` at the prompt. |
 | **3 · ToolCall** | From `ToolCall/`, run the platform's build and dry-run commands below. Expect a validated `open_app` call for the requested app. Ask before testing live desktop controls. | Run `./toolcall` on macOS or `.\toolcall.exe` on Windows from `ToolCall/`. |
 

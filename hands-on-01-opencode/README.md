@@ -49,9 +49,9 @@ cd hands-on-01-opencode
 opencode
 ```
 
-Type `/models`, select `qwen3:0.6b` under **Ollama Qwen**, and send a short prompt such as “What is a context window? Answer in one sentence.”
+Type `/models`, select **Qwen 3 0.6B (Ollama)** under **Ollama Qwen**, and send a short prompt such as “What is a context window? Answer in one sentence.”
 
-OpenCode picks up the bundled config in this directory. To use it in another project, run the matching copy command **from this lab folder** and substitute your project's path.
+OpenCode picks up the bundled config in this directory. It declares the Ollama model explicitly as `ollama-qwen/qwen3:0.6b`. To use it in another project, run the matching copy command **from this lab folder** and substitute your project's path.
 
 ```sh
 cp -n opencode.jsonc /path/to/project/opencode.jsonc
