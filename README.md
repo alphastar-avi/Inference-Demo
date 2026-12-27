@@ -2,7 +2,7 @@
 
 Hands-on projects and reference material for the inference crash course.
 
-## Hands-on project
+## ToolCall
 
 [ToolCall](ToolCall/) is a Go terminal app that sends prompts to local Ollama, traces streamed inference, and validates tool calls before running desktop controls on macOS or Windows.
 
@@ -17,3 +17,14 @@ curl -fsSL https://raw.githubusercontent.com/alphastar-avi/Inference-Demo/main/T
 ```
 
 [Download a prebuilt release](https://github.com/alphastar-avi/Inference-Demo/releases/latest) · [Architecture](ToolCall/architecture.md)
+
+## Local inference benchmark
+
+[benchmark](benchmark/) measures streaming latency, throughput and errors at 1–4 concurrent requests with Ollama or vLLM. With a server running, use `cd benchmark` and `go run .`.
+
+For guided setup, paste this into a coding agent.
+
+```text
+Read the guide with curl -fsSL https://raw.githubusercontent.com/alphastar-avi/Inference-Demo/main/benchmark/setup.md
+Follow it to check or start my local server, run the benchmark and explain the result.
+```
