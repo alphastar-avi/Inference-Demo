@@ -1,0 +1,2066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LLM Inference Engineering</title>
+  <style>
+    :root {
+      --bg: #f5f5f7;
+      --card: #ffffff;
+      --surface: #f5f5f7;
+      --surface-alt: #f0f0f4;
+      --line: #e2e2e7;
+      --line-strong: #d2d2d7;
+      --ink: #1d1d1f;
+      --muted: #5c5c63;
+      --blue: #0071e3;
+      --blue-soft: #e7f2ff;
+      --green: #187747;
+      --green-soft: #e4f3e9;
+      --amber: #b25000;
+      --amber-soft: #fff4e5;
+      --red: #c92a2a;
+      --red-soft: #fdecec;
+      --violet: #6938ef;
+      --violet-soft: #f1ecff;
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --radius-sm: 10px;
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.03);
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    button, input, select { font-family: inherit; }
+
+    /* ===================================================================== */
+    /* TOP NAVIGATION BAR (NO SLIDER — 7 LARGE CLICKABLE CHAPTER PILLS)      */
+    /* ===================================================================== */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(245, 245, 247, 0.92);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid #d8d8dd;
+    }
+    .topbar-inner {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .chapter-bar {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .chapter-pill {
+      border: 1px solid var(--line-strong);
+      background: var(--card);
+      color: var(--ink);
+      padding: 12px 10px;
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: all 0.16s ease;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+    }
+    .chapter-pill:hover {
+      border-color: var(--blue);
+      color: var(--blue);
+      background: var(--blue-soft);
+    }
+    .chapter-pill.active {
+      background: var(--blue);
+      color: #ffffff;
+      border-color: var(--blue);
+      box-shadow: 0 3px 10px rgba(0, 113, 227, 0.25);
+    }
+
+    /* ===================================================================== */
+    /* MAIN STAGE & TYPOGRAPHY                                               */
+    /* ===================================================================== */
+    .stage-wrap {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 28px 36px 56px;
+    }
+    .slide {
+      display: none;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .slide.active {
+      display: flex;
+      animation: appear 0.28s ease-out;
+    }
+    @keyframes appear {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .slide-header {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .eyebrow {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--blue);
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(32px, 3.8vw, 52px);
+      font-weight: 700;
+      letter-spacing: -0.045em;
+      line-height: 1.08;
+      color: var(--ink);
+    }
+    .lead {
+      margin: 0;
+      font-size: clamp(17px, 1.5vw, 21px);
+      color: var(--muted);
+      line-height: 1.45;
+      max-width: 1000px;
+    }
+    h2 {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+    }
+    h3 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    p { margin: 0; }
+    .muted { color: var(--muted); }
+    .mono { font-family: var(--font-mono); }
+
+    /* ===================================================================== */
+    /* CARDS, GRIDS, TILES, BUTTONS, SLIDERS                                 */
+    /* ===================================================================== */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 26px 28px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .tile {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+
+    .btn {
+      border: 1px solid var(--line-strong);
+      background: var(--card);
+      color: var(--ink);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover:not(:disabled) {
+      border-color: var(--blue);
+      color: var(--blue);
+      background: var(--blue-soft);
+    }
+    .btn.primary {
+      background: var(--blue);
+      color: #ffffff;
+      border-color: var(--blue);
+    }
+    .btn.primary:hover:not(:disabled) {
+      background: #0062c4;
+      color: #ffffff;
+    }
+    .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .tab-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 5px;
+      border-radius: 14px;
+    }
+    .tab-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--ink); }
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--blue);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .badge.blue { background: var(--blue-soft); color: var(--blue); border-color: #c2dfff; }
+    .badge.green { background: var(--green-soft); color: var(--green); border-color: #bce3ca; }
+    .badge.amber { background: var(--amber-soft); color: var(--amber); border-color: #f5d3a6; }
+    .badge.red { background: var(--red-soft); color: var(--red); border-color: #f5c2c2; }
+
+    /* Clean Light Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: #dcdce2;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--blue);
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 113, 227, 0.35);
+      transition: transform 0.14s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.12); }
+
+    /* Light-mode code block */
+    .code-light {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-md);
+      padding: 16px 20px;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--ink);
+      overflow-x: auto;
+    }
+    .syn-key { color: var(--blue); font-weight: 600; }
+    .syn-str { color: var(--green); font-weight: 600; }
+    .syn-num { color: var(--amber); font-weight: 600; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: var(--card);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 15px;
+    }
+    th {
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    td {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+      color: var(--ink);
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: 0; }
+
+    /* SVG & Micro-animations */
+    @keyframes flowDash { to { stroke-dashoffset: -28; } }
+    .flow-dash { stroke-dasharray: 7 7; animation: flowDash 1.1s linear infinite; }
+    .paused .flow-dash { animation-play-state: paused; }
+
+    @keyframes pulseSoft { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+    .pulse-soft { animation: pulseSoft 1.5s ease-in-out infinite; }
+
+    .hatched-idle {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        #fdecec,
+        #fdecec 5px,
+        #fad5d5 5px,
+        #fad5d5 9px
+      );
+    }
+
+    /* Slide 2 Pipeline Styling (inference-studio.html inspired) */
+    .token-pill {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 14px;
+      padding: 12px 20px;
+      background: var(--card);
+      border: 1px solid var(--line-strong);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ink);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .token-pill.blue { background: var(--blue-soft); border-color: #b8daff; color: var(--blue); }
+    .token-pill.green { background: var(--green-soft); border-color: #b7e2c7; color: var(--green); }
+    .token-sub { font-size: 12px; font-family: var(--font-mono); font-weight: 600; color: var(--muted); margin-top: 2px; }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 56px;
+      gap: 14px;
+      align-items: center;
+      font-size: 15px;
+    }
+    .bar-track {
+      height: 14px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--blue);
+      transition: width 0.2s ease;
+    }
+
+    /* Bottom Footer Controls */
+    .deck-footer {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 0 36px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    /* Responsive */
+    @media (max-width: 1024px) {
+      .chapter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .grid-3, .grid-4, .grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      .stage-wrap { padding: 20px 16px 40px; }
+      .deck-footer { padding: 0 16px 32px; }
+      .chapter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2, .grid-3, .grid-4, .grid-5 { grid-template-columns: 1fr; }
+      .card { padding: 20px; border-radius: 20px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===================================================================== -->
+  <!-- STICKY FROSTED WHITE TOP NAVIGATION BAR (7 LARGE CHAPTER PILLS)       -->
+  <!-- ===================================================================== -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="chapter-bar" id="chapterBar" aria-label="Presentation Chapters">
+        <button class="chapter-pill active" data-slide="0">01 Inference</button>
+        <button class="chapter-pill" data-slide="1">02 Inside an LLM</button>
+        <button class="chapter-pill" data-slide="2">03 Engines</button>
+        <button class="chapter-pill" data-slide="3">04 vLLM</button>
+        <button class="chapter-pill" data-slide="4">05 Quantization</button>
+        <button class="chapter-pill" data-slide="5">06 Sizing &amp; Prod</button>
+        <button class="chapter-pill" data-slide="6">07 Benchmarks</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN SLIDE DECK STAGE                                                 -->
+  <!-- ===================================================================== -->
+  <main class="stage-wrap">
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 01 — WHAT IS INFERENCE?                                       -->
+    <!-- =================================================================== -->
+    <section id="slide-0" class="slide active">
+      <div class="slide-header">
+        <div class="eyebrow">01 · INFERENCE FUNDAMENTALS</div>
+        <h1>LLM Inference Engineering</h1>
+        <p class="lead">Inference is the runtime process of passing user prompts through fixed model weights to generate tokens under strict latency and throughput targets.</p>
+      </div>
+
+      <!-- Training vs Inference Strip -->
+      <div class="grid-2">
+        <div class="tile" style="background: var(--card);">
+          <div class="card-head">
+            <h3>Training</h3>
+            <span class="badge">Offline · Throughput-Only</span>
+          </div>
+          <p class="muted">Updates billions of weights via backpropagation over trillions of tokens; takes weeks on thousands of GPUs.</p>
+        </div>
+        <div class="tile" style="background: var(--card);">
+          <div class="card-head">
+            <h3>Inference</h3>
+            <span class="badge blue">Online · Latency &amp; Cost-First</span>
+          </div>
+          <p class="muted">Weights are frozen (read-only); single forward pass per token; serves thousands of live users concurrently under strict TTFT &amp; ITL SLOs.</p>
+        </div>
+      </div>
+
+      <!-- Card 1: Production Serving Architecture (Continuous Loop SVG) -->
+      <div class="card" id="archCard">
+        <div class="card-head">
+          <div>
+            <h2>Production Serving Architecture</h2>
+            <p class="muted" style="font-size:14px;">One shared copy of model weights sharded across 8 GPUs serves many concurrent user streams.</p>
+          </div>
+          <button class="btn" id="archToggleBtn">Pause Loop</button>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <svg viewBox="0 0 1200 280" style="width:100%; min-width:820px; height:auto; display:block;">
+            <defs>
+              <marker id="arrGray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#86868b" />
+              </marker>
+            </defs>
+
+            <!-- Routing Lines -->
+            <g stroke="#c7c7cc" stroke-width="2" fill="none">
+              <path id="ap-1" d="M 164 56 C 204 56, 204 140, 248 140" marker-end="url(#arrGray)" />
+              <path id="ap-2" d="M 164 140 L 248 140" marker-end="url(#arrGray)" />
+              <path id="ap-3" d="M 164 224 C 204 224, 204 140, 248 140" marker-end="url(#arrGray)" />
+              <path id="ap-gw" d="M 398 140 L 456 140" marker-end="url(#arrGray)" />
+              <path id="ap-lb" d="M 606 140 L 664 140" marker-end="url(#arrGray)" />
+            </g>
+
+            <!-- Clients -->
+            <g>
+              <rect x="14" y="32" width="150" height="48" rx="12" fill="#f5f5f7" stroke="#d2d2d7" />
+              <text x="89" y="61" text-anchor="middle" font-size="14" font-weight="600" fill="#1d1d1f">Web / Mobile</text>
+
+              <rect x="14" y="116" width="150" height="48" rx="12" fill="#f5f5f7" stroke="#d2d2d7" />
+              <text x="89" y="145" text-anchor="middle" font-size="14" font-weight="600" fill="#1d1d1f">IDE / OpenCode</text>
+
+              <rect x="14" y="200" width="150" height="48" rx="12" fill="#f5f5f7" stroke="#d2d2d7" />
+              <text x="89" y="229" text-anchor="middle" font-size="14" font-weight="600" fill="#1d1d1f">API / Agents</text>
+            </g>
+
+            <!-- API Gateway -->
+            <g>
+              <rect x="252" y="92" width="146" height="96" rx="14" fill="#ffffff" stroke="#d2d2d7" stroke-width="1.5" />
+              <text x="325" y="134" text-anchor="middle" font-size="14.5" font-weight="700" fill="#1d1d1f">API Gateway</text>
+              <text x="325" y="156" text-anchor="middle" font-size="12" fill="#5c5c63">Auth · Rate Limit</text>
+            </g>
+
+            <!-- Load Balancer -->
+            <g>
+              <rect x="460" y="92" width="146" height="96" rx="14" fill="#ffffff" stroke="#d2d2d7" stroke-width="1.5" />
+              <text x="533" y="134" text-anchor="middle" font-size="14.5" font-weight="700" fill="#1d1d1f">Load Balancer</text>
+              <text x="533" y="156" text-anchor="middle" font-size="12" fill="#5c5c63">Prefix-Aware</text>
+            </g>
+
+            <!-- AWS p5en.48xlarge Instance -->
+            <g>
+              <rect x="668" y="10" width="518" height="260" rx="18" fill="#f5f5f7" stroke="#b0b0b8" stroke-width="1.6" />
+              <text x="688" y="34" font-size="14" font-weight="700" fill="#1d1d1f">AWS p5en.48xlarge Instance</text>
+              <text x="1168" y="34" text-anchor="end" font-size="12" font-family="SF Mono, monospace" fill="#5c5c63">8× H200 · 1,128 GiB HBM3e</text>
+
+              <!-- vLLM Engine Container -->
+              <rect x="684" y="48" width="486" height="206" rx="14" fill="#ffffff" stroke="#0071e3" stroke-width="1.6" />
+              <text x="702" y="72" font-size="13.5" font-weight="700" fill="#0071e3">vLLM Engine (Shared Weights + Paged KV Pool)</text>
+
+              <!-- NVLink 900 GB/s Bus -->
+              <g stroke="#99c7f5" stroke-width="2.2" class="flow-dash">
+                <line x1="752" y1="118" x2="1100" y2="118" />
+                <line x1="752" y1="198" x2="1100" y2="198" />
+                <line x1="752" y1="118" x2="752" y2="198" />
+                <line x1="868" y1="118" x2="868" y2="198" />
+                <line x1="984" y1="118" x2="984" y2="198" />
+                <line x1="1100" y1="118" x2="1100" y2="198" />
+              </g>
+
+              <!-- 8 Visible H200 GPUs (2x4 Grid) -->
+              <g>
+                <rect x="700" y="88" width="104" height="60" rx="10" fill="#e7f2ff" stroke="#7ab8f5" />
+                <text x="752" y="114" text-anchor="middle" font-size="13" font-weight="700" fill="#1d1d1f">GPU 0</text>
+                <text x="752" y="134" text-anchor="middle" font-size="11" font-family="SF Mono, monospace" fill="#0071e3">H200 141G</text>
+
+                <rect x="816" y="88" width="104" height="60" rx="10" fill="#e7f2ff" stroke="#7ab8f5" />
+                <text x="868" y="114" text-anchor="middle" font-size="13" font-weight="700" fill="#1d1d1f">GPU 1</text>
+                <text x="868" y="134" text-anchor="middle" font-size="11" font-family="SF Mono, monospace" fill="#0071e3">H200 141G</text>
+
+                <rect x="932" y="88" width="104" height="60" rx="10" fill="#e7f2ff" stroke="#7ab8f5" />
+                <text x="984" y="114" text-anchor="middle" font-size="13" font-weight="700" fill="#1d1d1f">GPU 2</text>
+                <text x="984" y="134" text-anchor="middle" font-size="11" font-family="SF Mono, monospace" fill="#0071e3">H200 141G</text>
+
+                <rect x="1048" y="88" width="104" height="60" rx="10" fill="#e7f2ff" stroke="#7ab8f5" />
+                <text x="1100" y="114" text-anchor="middle" font-size="13" font-weight="700" fill="#1d1d1f">GPU 3</text>
+                <text x="1100" y="134" text-anchor="middle" font-size="11" font-family="SF Mono, monospace" fill="#0071e3">H200 141G</text>
+
+                <rect x="700" y="168" width="104" height="60" rx="10" fill="#e7f2ff" stroke="#7ab8f5" />
+                <text x="752" y="194" text-anchor="middle" font-size="13" font-weight="700" fill="#1d1d1f">GPU 4</text>
+                <text x="752" y="214" text-anchor="middle" font-size="11" font-family="SF Mono, monospace" fill="#0071e3">H200 141G</text>
+
+                <rect x="816" y="168" width="104" height="60" rx="10" fill="#e7f2ff" stroke="#7ab8f5" />
+                <text x="868" y="194" text-anchor="middle" font-size="13" font-weight="700" fill="#1d1d1f">GPU 5</text>
+                <text x="868" y="214" text-anchor="middle" font-size="11" font-family="SF Mono, monospace" fill="#0071e3">H200 141G</text>
+
+                <rect x="932" y="168" width="104" height="60" rx="10" fill="#e7f2ff" stroke="#7ab8f5" />
+                <text x="984" y="194" text-anchor="middle" font-size="13" font-weight="700" fill="#1d1d1f">GPU 6</text>
+                <text x="984" y="214" text-anchor="middle" font-size="11" font-family="SF Mono, monospace" fill="#0071e3">H200 141G</text>
+
+                <rect x="1048" y="168" width="104" height="60" rx="10" fill="#e7f2ff" stroke="#7ab8f5" />
+                <text x="1100" y="194" text-anchor="middle" font-size="13" font-weight="700" fill="#1d1d1f">GPU 7</text>
+                <text x="1100" y="214" text-anchor="middle" font-size="11" font-family="SF Mono, monospace" fill="#0071e3">H200 141G</text>
+              </g>
+
+              <text x="926" y="246" text-anchor="middle" font-size="12" font-family="SF Mono, monospace" font-weight="600" fill="#187747">NVLink 900 GB/s Interconnect · Single Shared Weight Copy</text>
+            </g>
+
+            <!-- Live Animated Packets -->
+            <g id="archPackets"></g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Card 2: Model Inference Modes (Strictly Light Mode) -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Model Inference Modes</h2>
+            <p class="muted" style="font-size:14px;">Different model paradigms trade token generation length, latency, and structured output.</p>
+          </div>
+          <div class="tab-group" id="modeTabGroup">
+            <button class="tab-btn active" data-mode="standard">1. Standard LLM</button>
+            <button class="tab-btn" data-mode="reasoning">2. Reasoning Model</button>
+            <button class="tab-btn" data-mode="decision">3. Decision / System 1 (Jev)</button>
+          </div>
+        </div>
+        <div id="modeStage"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 02 — INSIDE AN LLM                                            -->
+    <!-- =================================================================== -->
+    <section id="slide-1" class="slide">
+      <div class="slide-header">
+        <div class="eyebrow">02 · INSIDE AN LLM</div>
+        <h1>From prompt text to next-token stream.</h1>
+        <p class="lead">How a transformer reads your prompt in parallel, caches its memory, and generates one token at a time.</p>
+      </div>
+
+      <!-- 3-Column Fundamentals Strip -->
+      <div class="grid-3">
+        <div class="card" style="padding:20px 22px; gap:8px;">
+          <span class="badge blue" style="align-self:flex-start;">Model Weights</span>
+          <p style="font-weight:600;">Frozen learned matrices (billions of numbers) loaded into GPU VRAM.</p>
+          <p class="muted" style="font-size:14px;">Every forward pass multiplies activations by these weights.</p>
+        </div>
+        <div class="card" style="padding:20px 22px; gap:8px;">
+          <span class="badge green" style="align-self:flex-start;">Tokens</span>
+          <p style="font-weight:600;">Sub-word chunks (~0.75 words on average) mapped to integer IDs.</p>
+          <p class="muted" style="font-size:14px;">Converted into dense embedding vectors before entering layers.</p>
+        </div>
+        <div class="card" style="padding:20px 22px; gap:8px;">
+          <span class="badge amber" style="align-self:flex-start;">Context Window</span>
+          <p style="font-weight:600;">Max token span (Prompt + Output) attended to at once.</p>
+          <p class="muted" style="font-size:14px;">Directly dictates KV cache memory footprint per user.</p>
+        </div>
+      </div>
+
+      <!-- Interactive 6-Step Inference Pipeline (inference-studio.html style) -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Interactive 6-Step Inference Pipeline</h2>
+            <p class="muted" style="font-size:14px;">Scrub the slider or click any step to walk through the transformer forward pass.</p>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn" id="pipeAutoBtn">▶ Auto-Play</button>
+            <button class="btn" id="kitchenBtn">Kitchen Analogy</button>
+          </div>
+        </div>
+
+        <div id="kitchenBox" style="display:none; background:var(--blue-soft); border:1px solid #c2dfff; border-radius:14px; padding:14px 18px; font-size:15px;">
+          <strong style="color:var(--blue);">The Kitchen Analogy:</strong>
+          <strong>Prefill</strong> = reading the whole recipe &amp; chopping all ingredients once (stored in the <strong>KV cache</strong>);
+          <strong>Decode</strong> = plating one dish at a time using prepped ingredients without re-chopping.
+        </div>
+
+        <!-- 6 Clickable Step Tabs -->
+        <div class="tab-group" id="pipeTabs" style="width:100%; justify-content:space-between;">
+          <button class="tab-btn active" data-step="0" style="flex:1;">01 Tokenization</button>
+          <button class="tab-btn" data-step="1" style="flex:1;">02 Embeddings</button>
+          <button class="tab-btn" data-step="2" style="flex:1;">03 Attention (Q,K,V)</button>
+          <button class="tab-btn" data-step="3" style="flex:1;">04 Prefill &amp; KV</button>
+          <button class="tab-btn" data-step="4" style="flex:1;">05 Decode &amp; Temp</button>
+          <button class="tab-btn" data-step="5" style="flex:1;">06 Multi-Turn</button>
+        </div>
+
+        <!-- Dynamic Pipeline Visual Stage -->
+        <div class="tile" style="padding:26px; min-height:280px; justify-content:space-between; gap:20px;">
+          <div class="card-head" style="border-bottom:1px solid var(--line); padding-bottom:14px;">
+            <div>
+              <h3 id="pipeTitle" style="font-size:20px;">01 · Tokenization</h3>
+              <p id="pipeDesc" class="muted" style="font-size:15px; margin-top:4px;"></p>
+            </div>
+            <span id="pipeBadge" class="badge blue"></span>
+          </div>
+          <div id="pipeBody" style="flex:1; display:flex; flex-direction:column; justify-content:center; gap:18px;"></div>
+        </div>
+
+        <!-- Bottom Tactile Step Slider + Prev/Next -->
+        <div style="display:flex; align-items:center; gap:14px;">
+          <button class="btn" id="pipePrev">← Prev</button>
+          <input type="range" id="pipeSlider" min="0" max="5" step="1" value="0" aria-label="Pipeline step" />
+          <button class="btn primary" id="pipeNext">Next →</button>
+        </div>
+      </div>
+
+      <!-- Bottom Card: Dense vs MoE Visualizer -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Dense vs. Mixture-of-Experts (MoE)</h2>
+            <p class="muted" style="font-size:14px;"><strong>VRAM needed</strong> scales with Total Parameters; <strong>Compute speed</strong> scales with Active Parameters.</p>
+          </div>
+          <div class="tab-group" id="moeTabGroup">
+            <button class="tab-btn" data-moe="dense">Dense 70B</button>
+            <button class="tab-btn active" data-moe="qwen">Qwen3-30B-A3B</button>
+            <button class="tab-btn" data-moe="ergo">Amazon Ergo 1.1T</button>
+          </div>
+        </div>
+        <div id="moeStage" class="tile" style="padding:22px;"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 03 — INFERENCE ENGINES                                        -->
+    <!-- =================================================================== -->
+    <section id="slide-2" class="slide">
+      <div class="slide-header">
+        <div class="eyebrow">03 · INFERENCE ENGINES</div>
+        <h1>How serving runtimes orchestrate GPUs.</h1>
+        <p class="lead">A model file is just static weights. The inference engine handles scheduling, memory paging, kernel execution, and token streaming.</p>
+      </div>
+
+      <!-- Top Card: General Inference Engine Pipeline (Continuous Animation) -->
+      <div class="card">
+        <h2>General Inference Engine Pipeline</h2>
+        <div style="overflow-x:auto;">
+          <svg viewBox="0 0 1160 150" style="width:100%; min-width:800px; height:auto; display:block;">
+            <g stroke="#0071e3" stroke-width="2.4" fill="none" class="flow-dash">
+              <line x1="258" y1="74" x2="306" y2="74" />
+              <line x1="556" y1="74" x2="604" y2="74" />
+              <line x1="854" y1="74" x2="902" y2="74" />
+            </g>
+
+            <rect x="8" y="16" width="250" height="116" rx="16" fill="#f5f5f7" stroke="#d2d2d7" />
+            <circle cx="32" cy="42" r="6" fill="#0071e3" class="pulse-soft" />
+            <text x="48" y="47" font-size="14.5" font-weight="700" fill="#1d1d1f">1. Request Scheduler</text>
+            <text x="26" y="76" font-size="13" fill="#5c5c63">Queues, batches, and tracks</text>
+            <text x="26" y="95" font-size="13" fill="#5c5c63">active user sequences.</text>
+            <text x="26" y="118" font-size="12" font-family="SF Mono, monospace" font-weight="600" fill="#0071e3">Continuous Batching</text>
+
+            <rect x="306" y="16" width="250" height="116" rx="16" fill="#f5f5f7" stroke="#d2d2d7" />
+            <circle cx="330" cy="42" r="6" fill="#187747" class="pulse-soft" />
+            <text x="346" y="47" font-size="14.5" font-weight="700" fill="#1d1d1f">2. Weight Loader</text>
+            <text x="324" y="76" font-size="13" fill="#5c5c63">Maps safetensors across GPUs</text>
+            <text x="324" y="95" font-size="13" fill="#5c5c63">via Tensor / Pipeline Parallel.</text>
+            <text x="324" y="118" font-size="12" font-family="SF Mono, monospace" font-weight="600" fill="#187747">TP / PP / EP Sharding</text>
+
+            <rect x="604" y="16" width="250" height="116" rx="16" fill="#f5f5f7" stroke="#d2d2d7" />
+            <circle cx="628" cy="42" r="6" fill="#b25000" class="pulse-soft" />
+            <text x="644" y="47" font-size="14.5" font-weight="700" fill="#1d1d1f">3. Kernels + KV Pool</text>
+            <text x="622" y="76" font-size="13" fill="#5c5c63">Executes FlashAttention / GEMM</text>
+            <text x="622" y="95" font-size="13" fill="#5c5c63">over paged KV memory blocks.</text>
+            <text x="622" y="118" font-size="12" font-family="SF Mono, monospace" font-weight="600" fill="#b25000">PagedAttention</text>
+
+            <rect x="902" y="16" width="250" height="116" rx="16" fill="#f5f5f7" stroke="#d2d2d7" />
+            <circle cx="926" cy="42" r="6" fill="#6938ef" class="pulse-soft" />
+            <text x="942" y="47" font-size="14.5" font-weight="700" fill="#1d1d1f">4. Sampler &amp; Stream</text>
+            <text x="920" y="76" font-size="13" fill="#5c5c63">Applies temperature, detokenizes,</text>
+            <text x="920" y="95" font-size="13" fill="#5c5c63">and streams SSE tokens back.</text>
+            <text x="920" y="118" font-size="12" font-family="SF Mono, monospace" font-weight="600" fill="#6938ef">OpenAI /v1 SSE</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Bottom Card: Clean Filterable 8-Engine Table (NO sidebar) -->
+      <div class="card">
+        <div class="card-head">
+          <h2>Inference Engine Landscape</h2>
+          <div class="tab-group" id="engFilters">
+            <button class="tab-btn active" data-cat="all">All</button>
+            <button class="tab-btn" data-cat="production">Production GPU</button>
+            <button class="tab-btn" data-cat="local">Local / Edge</button>
+            <button class="tab-btn" data-cat="accelerator">Accelerator</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Engine</th>
+                <th>Category</th>
+                <th>Core Architecture &amp; Strength</th>
+              </tr>
+            </thead>
+            <tbody id="engTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 04 — VLLM INTERNALS                                           -->
+    <!-- =================================================================== -->
+    <section id="slide-3" class="slide">
+      <div class="slide-header">
+        <div class="eyebrow">04 · VLLM ARCHITECTURE</div>
+        <h1>PagedAttention &amp; continuous batching.</h1>
+        <p class="lead">PagedAttention reduces wasted KV-cache space, and continuous batching helps keep the GPU busy. The <a href="https://arxiv.org/abs/2309.06180">original vLLM paper</a> reported 2–4× throughput at similar latency against the systems it evaluated.</p>
+      </div>
+
+      <!-- Card 1: PagedAttention vs Contiguous KV Cache (100% LIGHT THEME) -->
+      <div class="card">
+        <div>
+          <h2>PagedAttention vs. Contiguous KV Cache (8K Context · 4 Concurrent Users)</h2>
+          <p class="muted" style="font-size:15px; margin-top:4px;">Drag each user's current context length (up to 8,192 tokens) to compare pre-allocated contiguous memory vs. vLLM paged blocks.</p>
+        </div>
+
+        <div class="grid-2" style="align-items:stretch;">
+          <!-- Left Column: Light-Mode Sliders & Memory Math -->
+          <div class="tile" style="justify-content:space-between; gap:18px; padding:22px;">
+            <div style="display:flex; flex-direction:column; gap:14px;">
+              <div>
+                <div class="card-head" style="margin-bottom:6px;"><strong style="color:var(--blue);">User A</strong><span id="paValA" class="mono" style="font-weight:700;">2,048 tokens</span></div>
+                <input type="range" id="paA" min="0" max="8192" step="256" value="2048" />
+              </div>
+              <div>
+                <div class="card-head" style="margin-bottom:6px;"><strong style="color:var(--green);">User B</strong><span id="paValB" class="mono" style="font-weight:700;">3,840 tokens</span></div>
+                <input type="range" id="paB" min="0" max="8192" step="256" value="3840" />
+              </div>
+              <div>
+                <div class="card-head" style="margin-bottom:6px;"><strong style="color:var(--amber);">User C</strong><span id="paValC" class="mono" style="font-weight:700;">5,632 tokens</span></div>
+                <input type="range" id="paC" min="0" max="8192" step="256" value="5632" />
+              </div>
+              <div>
+                <div class="card-head" style="margin-bottom:6px;"><strong style="color:var(--violet);">User D</strong><span id="paValD" class="mono" style="font-weight:700;">1,792 tokens</span></div>
+                <input type="range" id="paD" min="0" max="8192" step="256" value="1792" />
+              </div>
+            </div>
+
+            <div style="border-top:1px solid var(--line-strong); padding-top:16px; display:flex; flex-direction:column; gap:14px;">
+              <div class="grid-2">
+                <div>
+                  <div class="muted" style="font-size:13px; font-weight:600;">Contiguous / Ollama Provisioned</div>
+                  <div class="mono" style="font-size:26px; font-weight:700; margin:2px 0 6px;">3.50 GiB</div>
+                  <div class="bar-track"><div class="bar-fill" style="width:100%; background:#86868b;"></div></div>
+                </div>
+                <div>
+                  <div class="muted" style="font-size:13px; font-weight:600;">vLLM Occupied</div>
+                  <div id="paOcc" class="mono" style="font-size:26px; font-weight:700; color:var(--green); margin:2px 0 6px;">1.42 GiB</div>
+                  <div class="bar-track"><div id="paOccBar" class="bar-fill" style="width:40.6%; background:var(--green);"></div></div>
+                </div>
+              </div>
+
+              <div class="card-head" style="background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 16px;">
+                <span style="font-weight:600;">Reusable cache capacity in vLLM</span>
+                <span id="paReuse" class="mono" style="font-size:18px; font-weight:700; color:var(--blue);">2.08 GiB</span>
+              </div>
+
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn primary" id="paMaxBtn" style="flex:1;">Simulate all users reaching 8K</button>
+                <button class="btn" id="paResetBtn">Reset</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: 32-Block Physical GPU KV Memory Map -->
+          <div class="tile" style="justify-content:space-between; padding:22px;">
+            <div class="card-head">
+              <h3>32-Block Physical GPU KV Memory Map</h3>
+              <span id="paFreeBadge" class="badge green">19 Free / Reusable</span>
+            </div>
+            <p class="muted" style="font-size:14px;">Like OS virtual memory, vLLM allocates non-contiguous physical pages on demand. Unused blocks stay free for new users.</p>
+            <div id="paGrid" style="display:grid; grid-template-columns:repeat(8, minmax(0, 1fr)); gap:8px; margin:8px 0;"></div>
+            <div id="paLegend" style="display:flex; gap:12px; flex-wrap:wrap; font-size:13px; font-weight:600;">
+              <span style="color:var(--blue);">■ User A</span>
+              <span style="color:var(--green);">■ User B</span>
+              <span style="color:var(--amber);">■ User C</span>
+              <span style="color:var(--violet);">■ User D</span>
+              <span style="color:#187747;">□ Free / Reusable Page</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2: Static vs Continuous Batching -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Static Batching vs. Continuous (Iteration-Level) Batching</h2>
+            <p class="muted" style="font-size:14px;">3 GPU slots processing Req 1 (short), Req 2 (medium), Req 3 (long) + queued Req 4 &amp; Req 5.</p>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <span id="cbTickBadge" class="badge blue mono">Tick T12 / T12</span>
+            <button class="btn primary" id="cbPlayBtn">Play</button>
+            <button class="btn" id="cbStepBtn">Step +1 Tick</button>
+            <button class="btn" id="cbResetBtn">Reset</button>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:13px; font-weight:600;">
+          <span class="badge amber">P = Chunked Prefill</span>
+          <span class="badge blue">D = Decode Token</span>
+          <span class="badge red">Idle = Wasted GPU Slot</span>
+          <span class="badge green">Free = Slot Available</span>
+        </div>
+
+        <div class="grid-2">
+          <!-- Static Batching -->
+          <div class="tile" style="gap:12px;">
+            <div class="card-head">
+              <h3>Static Batching</h3>
+              <span id="cbStaticUtil" class="badge red mono">GPU Util: ~58%</span>
+            </div>
+            <div id="cbStaticTracks" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <p id="cbStaticNote" class="muted" style="font-size:13px;"></p>
+          </div>
+
+          <!-- Continuous Batching -->
+          <div class="tile" style="gap:12px;">
+            <div class="card-head">
+              <h3>Continuous Batching (vLLM)</h3>
+              <span id="cbContUtil" class="badge green mono">GPU Util: ~96%</span>
+            </div>
+            <div id="cbContTracks" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <p id="cbContNote" class="muted" style="font-size:13px;"></p>
+          </div>
+        </div>
+
+        <div class="tile" style="background:var(--blue-soft); border-color:#c2dfff; font-size:14px;">
+          <p><strong style="color:var(--blue);">Iteration-Level Scheduling &amp; Chunked Prefill:</strong> After every single decode step, vLLM checks for <span class="mono">&lt;EOS&gt;</span>, immediately frees finished slots, and slices new prompts into small <strong>Chunked Prefill (P)</strong> steps so incoming requests never stall active decodes.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 05 — QUANTIZATION & VLLM CONFIG                               -->
+    <!-- =================================================================== -->
+    <section id="slide-4" class="slide">
+      <div class="slide-header">
+        <div class="eyebrow">05 · PRECISION &amp; CONFIGURATION</div>
+        <h1>Smaller weights, faster memory bandwidth.</h1>
+        <p class="lead">LLM decoding is memory-bandwidth bound. Lowering numerical precision shrinks VRAM footprint and speeds up token generation.</p>
+      </div>
+
+      <!-- Card 1: The "Precision Ruler" Visualizer -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>What is Quantization? — The Precision Ruler</h2>
+            <p class="muted" style="font-size:14px;">Quantization snaps high-precision numbers onto a coarser ruler with fewer tick marks to save memory.</p>
+          </div>
+          <div class="tab-group" id="qTabGroup">
+            <button class="tab-btn active" data-q="bf16">BF16 (16-bit)</button>
+            <button class="tab-btn" data-q="fp8">FP8 (8-bit)</button>
+            <button class="tab-btn" data-q="mxfp4">MXFP4 (4-bit)</button>
+            <button class="tab-btn" data-q="int4">INT4 (4-bit)</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- Left: 4x4 Sample Model Weight Matrix -->
+          <div class="tile" style="gap:14px;">
+            <div class="card-head">
+              <h3>Sample 4×4 Model Weight Matrix</h3>
+              <span id="qMemBadge" class="badge blue mono">1× Size · 2.0 B/weight</span>
+            </div>
+            <div id="qMatrix" style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px;"></div>
+            <p class="muted" style="font-size:13px;">Blue cell highlights one tracked weight (<strong class="mono">0.7341</strong>) as it rounds to each format.</p>
+          </div>
+
+          <!-- Right: The Precision Ruler Analogy -->
+          <div class="tile" style="justify-content:space-between; gap:14px;">
+            <div class="card-head">
+              <h3>The Precision Ruler Analogy</h3>
+              <span id="qTickBadge" class="badge mono">65,536 tick marks</span>
+            </div>
+            <svg id="qRulerSvg" viewBox="0 0 520 175" style="width:100%; height:auto; display:block;"></svg>
+            <div id="qPlainBadge" class="badge blue mono" style="align-self:flex-start; font-size:14px; padding:8px 14px;">
+              Original: 0.7341 → Stored: 0.7341 | Rounding Error: 0.000
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2: Formats Table + Methods & Mixed-Precision Layer Map -->
+      <div class="grid-2">
+        <div class="card" style="gap:14px;">
+          <h2>Formats &amp; Quality Loss vs. BF16</h2>
+          <div class="table-wrap">
+            <table style="font-size:14px;">
+              <thead>
+                <tr>
+                  <th>Format</th>
+                  <th>Bits</th>
+                  <th>VRAM</th>
+                  <th>Typical Drop vs BF16</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td class="mono" style="font-weight:700;">BF16 / FP16</td><td class="mono">16-bit</td><td class="mono">1.0×</td><td style="color:var(--green); font-weight:600;">0% (Baseline)</td></tr>
+                <tr><td class="mono" style="font-weight:700;">FP8 (E4M3)</td><td class="mono">8-bit</td><td class="mono">0.5×</td><td style="color:var(--green); font-weight:600;">&lt; 0.2% (Virtually lossless)</td></tr>
+                <tr><td class="mono" style="font-weight:700;">INT8</td><td class="mono">8-bit</td><td class="mono">0.5×</td><td style="color:var(--green); font-weight:600;">~0.3% – 0.5%</td></tr>
+                <tr><td class="mono" style="font-weight:700; color:var(--blue);">MXFP4</td><td class="mono">4-bit</td><td class="mono">0.25×</td><td style="color:var(--amber); font-weight:600;">~0.5% – 1.0% (1 scale / 32)</td></tr>
+                <tr><td class="mono" style="font-weight:700;">INT4</td><td class="mono">4-bit</td><td class="mono">0.25×</td><td style="color:var(--amber); font-weight:600;">~1.0% – 2.5% (W4A16)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" style="gap:14px;">
+          <h2>Methods &amp; Which Layers Get Quantized</h2>
+          <div style="display:flex; flex-direction:column; gap:8px; font-size:14px;">
+            <div class="tile" style="padding:10px 14px;"><strong>PTQ:</strong> Fast post-training calibration on a small sample set; no retraining.</div>
+            <div class="tile" style="padding:10px 14px;"><strong>AWQ:</strong> Protects the ~1% salient weight channels that matter most for accuracy.</div>
+            <div class="tile" style="padding:10px 14px;"><strong>GPTQ:</strong> Layer-wise second-order rounding minimizing output error.</div>
+            <div class="tile" style="padding:10px 14px;"><strong>SmoothQuant:</strong> Shifts activation outliers into weights for stable W8A8.</div>
+            <div class="tile" style="padding:10px 14px;"><strong>Native FP8 / MXFP4:</strong> Hardware-accelerated Tensor Core execution (Hopper / Blackwell).</div>
+          </div>
+
+          <!-- Mixed-Precision Layer Map -->
+          <div style="border-top:1px solid var(--line); padding-top:12px; display:flex; flex-direction:column; gap:8px;">
+            <div style="font-size:13px; font-weight:700; color:var(--muted); text-transform:uppercase;">Mixed-Precision Layer Map</div>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:13px; font-weight:600;">
+              <span class="badge">Embeddings (BF16)</span>
+              <span class="muted">→</span>
+              <span class="badge blue">Attention &amp; MLP Linear 95% (FP8 / MXFP4 / INT4)</span>
+              <span class="muted">→</span>
+              <span class="badge">Norms &amp; Router (BF16)</span>
+              <span class="muted">→</span>
+              <span class="badge">LM Head (BF16)</span>
+            </div>
+            <p class="muted" style="font-size:13px;">Formats like MXFP4 compress the heavy middle linear layers; first &amp; last layers stay in BF16 so token probabilities don't degrade.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3: Interactive vllm serve Config Inspector (Official Amazon Ergo H200 Recipe) -->
+      <div class="card">
+        <div class="card-head">
+          <h2>Interactive <span class="mono" style="color:var(--blue);">vllm serve</span> Config Inspector — Official Ergo H200 Recipe</h2>
+          <span class="muted" style="font-size:14px;">Click any flag below to inspect its role &amp; production tip.</span>
+        </div>
+
+        <div class="code-light" style="display:flex; flex-direction:column; gap:8px;">
+          <div style="font-weight:700; color:var(--green);">vllm/vllm-openai:amazon-fmr-ergo Amazon-FMR/Ergo \</div>
+          <div id="flagPills" style="display:flex; flex-wrap:wrap; gap:8px; padding-left:14px;"></div>
+        </div>
+
+        <div class="tile" style="background:var(--card); border-color:var(--blue); padding:18px 22px;">
+          <div class="card-head">
+            <span id="flagTitle" class="mono" style="font-size:15px; font-weight:700; color:var(--blue); word-break:break-word;"></span>
+            <span id="flagTag" class="badge blue"></span>
+          </div>
+          <p id="flagDesc" style="font-size:15px; margin-top:4px;"></p>
+          <p id="flagTip" class="muted" style="font-size:14px; margin-top:4px;"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 06 — HARDWARE SIZING & PRODUCTION                             -->
+    <!-- =================================================================== -->
+    <section id="slide-5" class="slide">
+      <div class="slide-header">
+        <div class="eyebrow">06 · HARDWARE SIZING &amp; DEPLOYMENT</div>
+        <h1>Will it fit? How many users can it serve?</h1>
+        <p class="lead">Calculate GPU memory budgets, verify kernel compatibility, and deploy behind an AI gateway.</p>
+      </div>
+
+      <!-- Card 1: Interactive VRAM & Concurrency Calculator -->
+      <div class="card">
+        <div class="card-head">
+          <h2>VRAM &amp; Concurrency Sizing Calculator</h2>
+          <span id="szStatus" class="badge green">Fits Estimate</span>
+        </div>
+
+        <p class="muted" style="font-size:14px;">Estimates memory capacity using average context and simplified overhead. Measure throughput and tail latency under load to find usable concurrency.</p>
+        <div class="tab-group" id="szPresets">
+          <button class="tab-btn active" data-p="ergo">Amazon Ergo 1.1T (MXFP4) · p5en.48xlarge</button>
+          <button class="tab-btn" data-p="llama70">Llama / Qwen 70B (FP8) · 2× H100</button>
+          <button class="tab-btn" data-p="qwen8">Qwen 8B (BF16) · 1× L4 / A10G</button>
+        </div>
+
+        <div class="grid-5">
+          <div class="tile" style="padding:14px;">
+            <div class="card-head"><span class="muted" style="font-size:13px;">GPU VRAM</span><strong id="szVramV" class="mono">1128 GiB</strong></div>
+            <input type="range" id="szVram" min="16" max="1536" step="8" value="1128" />
+          </div>
+          <div class="tile" style="padding:14px;">
+            <div class="card-head"><span class="muted" style="font-size:13px;">Model Size</span><strong id="szParamV" class="mono">1100 B</strong></div>
+            <input type="range" id="szParam" min="4" max="1200" step="2" value="1100" />
+          </div>
+          <div class="tile" style="padding:14px;">
+            <div class="card-head"><span class="muted" style="font-size:13px;">Precision</span><strong id="szPrecV" class="mono">MXFP4</strong></div>
+            <select id="szPrec" style="padding:6px 8px; border-radius:8px; border:1px solid var(--line-strong); background:var(--card); font-size:14px; font-weight:600;">
+              <option value="2.0">BF16 (2.0 B)</option>
+              <option value="1.0">FP8 (1.0 B)</option>
+              <option value="0.55" selected>MXFP4 (0.55 B)</option>
+              <option value="0.55">INT4 (0.55 B)</option>
+            </select>
+          </div>
+          <div class="tile" style="padding:14px;">
+            <div class="card-head"><span class="muted" style="font-size:13px;">Avg Context</span><strong id="szCtxV" class="mono">32K</strong></div>
+            <select id="szCtx" style="padding:6px 8px; border-radius:8px; border:1px solid var(--line-strong); background:var(--card); font-size:14px; font-weight:600;">
+              <option value="4096">4K tokens</option>
+              <option value="8192">8K tokens</option>
+              <option value="16384">16K tokens</option>
+              <option value="32768" selected>32K tokens</option>
+            </select>
+          </div>
+          <div class="tile" style="padding:14px;">
+            <div class="card-head"><span class="muted" style="font-size:13px;">KV / Token</span><strong id="szKvV" class="mono">32 KiB</strong></div>
+            <input type="range" id="szKv" min="16" max="256" step="8" value="32" />
+          </div>
+        </div>
+
+        <!-- Stacked Horizontal VRAM Bar -->
+        <div style="width:100%; height:34px; border-radius:12px; background:var(--surface); border:1px solid var(--line-strong); overflow:hidden; display:flex; font-family:var(--font-mono); font-size:13px; font-weight:700; color:#ffffff;">
+          <div id="szBarW" style="background:var(--blue); display:flex; align-items:center; justify-content:center; transition:width 0.25s ease; overflow:hidden; white-space:nowrap;">Weights</div>
+          <div id="szBarO" style="background:#86868b; display:flex; align-items:center; justify-content:center; transition:width 0.25s ease; overflow:hidden; white-space:nowrap;">Overhead</div>
+          <div id="szBarK" style="background:var(--green); display:flex; align-items:center; justify-content:center; transition:width 0.25s ease; overflow:hidden; white-space:nowrap;">KV Cache Pool</div>
+        </div>
+
+        <div class="grid-4">
+          <div class="tile"><span class="muted" style="font-size:13px;">Model Weights</span><strong id="szOutW" class="mono" style="font-size:22px;">605 GiB</strong></div>
+          <div class="tile"><span class="muted" style="font-size:13px;">Free KV Cache Pool</span><strong id="szOutKv" class="mono" style="font-size:22px; color:var(--green);">459 GiB</strong></div>
+          <div class="tile"><span class="muted" style="font-size:13px;">Total KV Token Capacity</span><strong id="szOutTok" class="mono" style="font-size:22px;">15,040,512</strong></div>
+          <div class="tile" style="background:var(--blue-soft); border-color:#c2dfff;"><span style="font-size:13px; font-weight:600; color:var(--blue);">Estimated KV Capacity</span><strong id="szOutConc" class="mono" style="font-size:22px; color:var(--blue);">459 sequences</strong></div>
+        </div>
+      </div>
+
+      <!-- Card 2: GPU Architecture + 6-Step Validation Checklist -->
+      <div class="grid-2">
+        <div class="card">
+          <h2>GPU Architecture &amp; Kernels</h2>
+          <div class="table-wrap">
+            <table style="font-size:14px;">
+              <thead>
+                <tr><th>Arch</th><th>Example</th><th>Key Capability</th></tr>
+              </thead>
+              <tbody>
+                <tr><td style="font-weight:700;">Ampere</td><td class="mono">A100</td><td>BF16 / INT8; <strong>Marlin</strong> kernel for fast W4A16</td></tr>
+                <tr><td style="font-weight:700;">Ada</td><td class="mono">L40S</td><td>Native FP8 Tensor Cores; single-node serving</td></tr>
+                <tr><td style="font-weight:700;">Hopper</td><td class="mono">H100 / H200</td><td>High-throughput FP8 + 900 GB/s NVLink</td></tr>
+                <tr><td style="font-weight:700; color:var(--blue);">Blackwell</td><td class="mono">B200</td><td>Native MXFP4 / FP4 Tensor Cores</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>6-Step Pre-Deployment Validation</h2>
+          <div style="display:flex; flex-direction:column; gap:8px; font-size:14px; font-weight:600;">
+            <div class="tile" style="padding:10px 14px; flex-direction:row; align-items:center; gap:10px;"><span class="badge blue mono">1</span> HF Model Card (Architecture &amp; Quant Format)</div>
+            <div class="tile" style="padding:10px 14px; flex-direction:row; align-items:center; gap:10px;"><span class="badge blue mono">2</span> Check vLLM Supported Models &amp; Official Recipe</div>
+            <div class="tile" style="padding:10px 14px; flex-direction:row; align-items:center; gap:10px;"><span class="badge blue mono">3</span> Verify GPU &amp; Kernel Match (FP8 / MXFP4 / Marlin)</div>
+            <div class="tile" style="padding:10px 14px; flex-direction:row; align-items:center; gap:10px;"><span class="badge blue mono">4</span> Pin Exact vLLM Container Version</div>
+            <div class="tile" style="padding:10px 14px; flex-direction:row; align-items:center; gap:10px;"><span class="badge green mono">5</span> Deploy, Check Logs &amp; Run Concurrency Benchmark</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3: Production Deployment Pattern -->
+      <div class="card">
+        <h2>Production Deployment Pattern (AWS + LiteLLM Gateway)</h2>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:14px; font-weight:600;">
+          <span class="tile" style="padding:12px 16px;">Clients / OpenCode</span>
+          <span class="muted">→</span>
+          <span class="tile" style="padding:12px 16px; background:var(--blue-soft); border-color:#c2dfff; color:var(--blue);">LiteLLM Proxy Gateway (Auth · Routing · Rate Limits · Fallbacks)</span>
+          <span class="muted">→</span>
+          <span class="tile" style="padding:12px 16px;">ALB / Session Affinity</span>
+          <span class="muted">→</span>
+          <span class="tile" style="padding:12px 16px; background:var(--green-soft); border-color:#bce3ca; color:var(--green);">ECS / EKS GPU Replicas (vLLM A &amp; B on p5en.48xlarge)</span>
+          <span class="muted">→</span>
+          <span class="tile" style="padding:12px 16px;">Prometheus + Grafana</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 07 — BENCHMARKING: INFRA SLO & MODEL QUALITY                  -->
+    <!-- =================================================================== -->
+    <section id="slide-6" class="slide">
+      <div class="slide-header">
+        <div class="eyebrow">07 · BENCHMARKING</div>
+        <h1>Measure latency under load, then verify quality.</h1>
+        <p class="lead">Infrastructure benchmarks measure how fast and scalable your serving stack is; model benchmarks measure how smart the weights are.</p>
+      </div>
+
+      <!-- Section 1: Infrastructure SLO Benchmarks -->
+      <div class="card">
+        <div>
+          <h2>Infrastructure SLO Benchmarks (e.g., GuideLLM / vLLM Bench)</h2>
+          <p class="muted" style="font-size:15px; margin-top:4px;">Replays concurrent prompts at increasing request rates to pinpoint the exact concurrency ceiling where latency breaks your SLOs.</p>
+        </div>
+
+        <div class="grid-2">
+          <!-- Left: SLO Metrics Table -->
+          <div class="table-wrap">
+            <table style="font-size:14px;">
+              <thead>
+                <tr><th>Metric</th><th>What It Measures</th><th>Interactive Target</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="mono" style="font-weight:700;">TTFT</td><td>Client-observed time until token #1 (includes queueing, prefill &amp; network overhead)</td><td class="mono" style="color:var(--green); font-weight:700;">&lt; 1.0 – 2.0 s</td></tr>
+                <tr><td class="mono" style="font-weight:700;">ITL</td><td>Gap between consecutive tokens</td><td class="mono" style="color:var(--green); font-weight:700;">&lt; 35 – 50 ms</td></tr>
+                <tr><td class="mono" style="font-weight:700;">Per-User TPS</td><td>Speed per user (1000 / ITL)</td><td class="mono" style="color:var(--green); font-weight:700;">&gt; 20 – 30 tok/s</td></tr>
+                <tr><td class="mono" style="font-weight:700;">System TPS</td><td>Total tok/s across all users</td><td class="mono">Maximize in SLO</td></tr>
+                <tr><td class="mono" style="font-weight:700;">Queue &amp; Errors</td><td>Wait for slot / failed requests</td><td class="mono" style="color:var(--green); font-weight:700;">~0 ms &amp; 0%</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Right: Interactive Concurrency Saturation Chart -->
+          <div class="tile" style="justify-content:space-between; gap:12px;">
+            <div class="card-head">
+              <div>
+                <h3>Concurrency Saturation Curve (1 → 128 Users)</h3>
+                <span class="muted" style="font-size:12px;">Simulated results · Illustrative classroom model</span>
+              </div>
+              <span id="bmUsersBadge" class="badge blue mono">Users: 32</span>
+            </div>
+            <div style="display:flex; gap:16px; font-size:13px; font-weight:600;">
+              <span style="color:var(--green);">━━ Total Throughput (tok/s)</span>
+              <span style="color:var(--red);">┄┄ TTFT Latency (ms)</span>
+            </div>
+            <svg viewBox="0 0 500 170" style="width:100%; height:auto; display:block;">
+              <g stroke="#e2e2e7" stroke-width="1">
+                <line x1="36" y1="20" x2="480" y2="20" />
+                <line x1="36" y1="60" x2="480" y2="60" />
+                <line x1="36" y1="100" x2="480" y2="100" />
+                <line x1="36" y1="142" x2="480" y2="142" stroke="#b0b0b8" />
+                <line x1="36" y1="20" x2="36" y2="142" stroke="#b0b0b8" />
+              </g>
+              <path id="bmPathTps" d="" fill="none" stroke="#187747" stroke-width="2.8" />
+              <path id="bmPathLat" d="" fill="none" stroke="#c92a2a" stroke-width="2.6" stroke-dasharray="6 4" />
+              <line id="bmCursor" x1="145" y1="18" x2="145" y2="142" stroke="#0071e3" stroke-width="2" />
+              <circle id="bmDotTps" cx="145" cy="80" r="5" fill="#187747" stroke="#ffffff" stroke-width="2" />
+              <circle id="bmDotLat" cx="145" cy="130" r="5" fill="#c92a2a" stroke="#ffffff" stroke-width="2" />
+              <text x="36" y="160" font-size="11" font-family="SF Mono, monospace" fill="#5c5c63">1</text>
+              <text x="236" y="160" font-size="11" font-family="SF Mono, monospace" fill="#5c5c63">64 (Knee)</text>
+              <text x="458" y="160" font-size="11" font-family="SF Mono, monospace" fill="#5c5c63">128</text>
+            </svg>
+            <input type="range" id="bmSlider" min="1" max="128" step="1" value="32" aria-label="Concurrent Users" />
+            <div class="grid-3" style="gap:10px;">
+              <div class="tile" style="background:var(--card); padding:10px 12px; align-items:center;"><span class="muted" style="font-size:12px;">TTFT</span><strong id="bmTtft" class="mono">580 ms</strong></div>
+              <div class="tile" style="background:var(--card); padding:10px 12px; align-items:center;"><span class="muted" style="font-size:12px;">Per-User TPS</span><strong id="bmUtps" class="mono">42 tok/s</strong></div>
+              <div class="tile" style="background:var(--card); padding:10px 12px; align-items:center;"><span class="muted" style="font-size:12px;">SLO Status</span><strong id="bmSlo" style="color:var(--green);">Healthy</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 2: Model Quality Benchmarks -->
+      <div class="card">
+        <div class="card-head">
+          <h2>Model Quality Benchmarks</h2>
+          <span class="muted" style="font-size:13px;">Classroom comparison · Confirm sources, harnesses, and versions before citing</span>
+        </div>
+
+        <div class="grid-4">
+          <div class="tile" style="padding:14px;"><strong>Terminal-Bench</strong><p class="muted" style="font-size:13px;">Multi-step shell, debugging &amp; DevOps tasks inside live Docker sandboxes.</p></div>
+          <div class="tile" style="padding:14px;"><strong>FrontierCode 2.0</strong><p class="muted" style="font-size:13px;">Real open-source repo tasks graded on whether maintainers would merge the fix.</p></div>
+          <div class="tile" style="padding:14px;"><strong>AA Index v5.1</strong><p class="muted" style="font-size:13px;">Independent composite score (0–100) across coding, science &amp; agentic evals.</p></div>
+          <div class="tile" style="padding:14px;"><strong>SWE Coding Suites</strong><p class="muted" style="font-size:13px;">Repo-level issue resolution graded by unit tests (e.g. SWE-bench Verified, DeepSWE).</p></div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Terminal-Bench</th>
+                <th>FrontierCode 2.0</th>
+                <th>AA Index v5.1</th>
+                <th>SWE Suite (Published)</th>
+              </tr>
+            </thead>
+            <tbody id="mqTbody"></tbody>
+          </table>
+        </div>
+
+        <p class="muted" style="font-size:13px;">*Note: <a href="https://huggingface.co/Amazon-FMR/Ergo-mxfp8">Amazon Ergo’s published</a> <strong>74.2%</strong> is on <strong>DeepSWE (pass@1)</strong>, not SWE-bench Verified, and its <strong>46.2%</strong> is on <strong>Terminal-Bench 4.0</strong> (vs. Terminal-Bench 4.1 for Opus 5.6, GPT-6.3 Astra, and Gemini 4 Neon).</p>
+
+        <!-- Humor Callout: Trust Me Bro™ -->
+        <div class="tile" style="background:var(--amber-soft); border-color:#f5d3a6; padding:18px 22px;">
+          <strong style="color:var(--amber); font-size:15px;">The "Trust Me Bro™" Benchmark</strong>
+          <p style="font-size:15px; color:var(--ink);"><em>"In our internal testing, our model achieved 90% accuracy."</em> — Providers often highlight private, undisclosed internal evaluations that cannot be independently audited or compared across models. Even public benchmarks are dynamic and shift across harnesses, effort levels, and versions—always treat headline scores as directional and verify on your own tasks.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- BOTTOM PREV / NEXT NAVIGATION FOOTER                                  -->
+  <!-- ===================================================================== -->
+  <footer class="deck-footer">
+    <button class="btn" id="deckPrev">← Previous</button>
+    <span id="deckCounter" class="mono" style="font-weight:700; color:var(--muted); font-size:15px;">1 / 7</span>
+    <button class="btn primary" id="deckNext">Next →</button>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- INTERACTIVE JAVASCRIPT                                                -->
+  <!-- ===================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ------------------------------------------------------------------- */
+      /* 1. GLOBAL 7-SLIDE NAVIGATION                                        */
+      /* ------------------------------------------------------------------- */
+      const totalSlides = 7;
+      let curSlide = 0;
+      const slideEls = Array.from({ length: totalSlides }, (_, i) => document.getElementById(`slide-${i}`));
+      const chapterPills = document.querySelectorAll('.chapter-pill');
+      const deckPrev = document.getElementById('deckPrev');
+      const deckNext = document.getElementById('deckNext');
+      const deckCounter = document.getElementById('deckCounter');
+
+      function goSlide(idx) {
+        curSlide = Math.max(0, Math.min(totalSlides - 1, idx));
+        slideEls.forEach((el, i) => el.classList.toggle('active', i === curSlide));
+        chapterPills.forEach((btn, i) => btn.classList.toggle('active', i === curSlide));
+        deckCounter.textContent = `${curSlide + 1} / ${totalSlides}`;
+        deckPrev.disabled = curSlide === 0;
+        deckNext.disabled = curSlide === totalSlides - 1;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      chapterPills.forEach((b) => b.addEventListener('click', () => goSlide(+b.dataset.slide)));
+      deckPrev.addEventListener('click', () => goSlide(curSlide - 1));
+      deckNext.addEventListener('click', () => goSlide(curSlide + 1));
+      document.addEventListener('keydown', (e) => {
+        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+        if (e.key === 'ArrowRight') goSlide(curSlide + 1);
+        if (e.key === 'ArrowLeft') goSlide(curSlide - 1);
+      });
+
+      /* ------------------------------------------------------------------- */
+      /* 2. SLIDE 01: CONTINUOUS ARCHITECTURE LOOP & 3 MODEL MODES           */
+      /* ------------------------------------------------------------------- */
+      const archPackets = document.getElementById('archPackets');
+      const archCard = document.getElementById('archCard');
+      const archToggleBtn = document.getElementById('archToggleBtn');
+      let archPaused = false;
+
+      function animDot(pathId, color, dur, done) {
+        if (archPaused) return;
+        const p = document.getElementById(pathId);
+        if (!p) return;
+        const len = p.getTotalLength();
+        const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        c.setAttribute('r', '5.5');
+        c.setAttribute('fill', color);
+        c.setAttribute('stroke', '#ffffff');
+        c.setAttribute('stroke-width', '2');
+        archPackets.appendChild(c);
+        const t0 = performance.now();
+        function frame(now) {
+          if (archPaused) { c.remove(); return; }
+          const t = Math.min(1, (now - t0) / dur);
+          const pt = p.getPointAtLength(t * len);
+          c.setAttribute('cx', pt.x);
+          c.setAttribute('cy', pt.y);
+          if (t < 1) requestAnimationFrame(frame);
+          else { c.remove(); if (done) done(); }
+        }
+        requestAnimationFrame(frame);
+      }
+
+      let archTick = 0;
+      const clientP = ['ap-1', 'ap-2', 'ap-3'];
+      const clientC = ['#0071e3', '#187747', '#b25000'];
+      setInterval(() => {
+        if (archPaused || curSlide !== 0) return;
+        const i = archTick++ % 3;
+        animDot(clientP[i], clientC[i], 500, () => {
+          animDot('ap-gw', clientC[i], 280, () => animDot('ap-lb', clientC[i], 280));
+        });
+      }, 650);
+
+      archToggleBtn.addEventListener('click', () => {
+        archPaused = !archPaused;
+        archToggleBtn.textContent = archPaused ? 'Resume Loop' : 'Pause Loop';
+        archCard.classList.toggle('paused', archPaused);
+      });
+
+      // Model Inference Modes (Strictly Light Mode)
+      const modeStage = document.getElementById('modeStage');
+      const modeBtns = document.querySelectorAll('#modeTabGroup .tab-btn');
+      const modeHtml = {
+        standard: `
+          <div class="grid-2" style="align-items:center;">
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <h3>Standard LLM — Direct Completion</h3>
+              <p class="muted">Single-pass autoregressive generation. Streams answer tokens immediately after prefill with low latency.</p>
+              <div><span class="badge green mono">Latency: ~180 ms</span></div>
+            </div>
+            <div class="code-light">
+              <div class="muted" style="font-size:12px; margin-bottom:4px;">// Output Stream</div>
+              <div>"The capital of India is New Delhi."</div>
+            </div>
+          </div>
+        `,
+        reasoning: `
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="card-head">
+              <h3>Reasoning Model — Test-Time Compute</h3>
+              <span class="badge amber mono">Token Budget: 420 &lt;think&gt; + 18 answer · ~4.2 s</span>
+            </div>
+            <div class="grid-2">
+              <div class="tile" style="background:var(--blue-soft); border-color:#c2dfff;">
+                <span class="mono" style="font-size:12px; font-weight:700; color:var(--blue);">&lt;think&gt; Internal Reasoning Chain &lt;/think&gt;</span>
+                <p style="font-size:14px;">Step 1: Parse constraints... Step 2: Verify edge cases... Step 3: Formulate final answer.</p>
+              </div>
+              <div class="tile" style="background:var(--card);">
+                <span class="mono" style="font-size:12px; font-weight:700; color:var(--green);">Final User Answer</span>
+                <p style="font-size:15px; font-weight:600;">Verified concise solution delivered after reasoning completes.</p>
+              </div>
+            </div>
+          </div>
+        `,
+        decision: `
+          <div class="grid-2" style="align-items:center;">
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <h3>Decision / System 1 Model (e.g., Jev)</h3>
+              <p class="muted">Ultra-fast classification, routing, and structured extraction with zero verbose prose — ideal for real-time pipelines.</p>
+              <div><span class="badge green mono">Latency: &lt; 50 ms (Single Forward Pass)</span></div>
+            </div>
+            <div class="code-light">
+              <div>{</div>
+              <div>&nbsp;&nbsp;<span class="syn-key">"route"</span>: <span class="syn-str">"billing_refund"</span>,</div>
+              <div>&nbsp;&nbsp;<span class="syn-key">"priority"</span>: <span class="syn-str">"high"</span>,</div>
+              <div>&nbsp;&nbsp;<span class="syn-key">"confidence"</span>: <span class="syn-num">0.98</span></div>
+              <div>}</div>
+            </div>
+          </div>
+        `
+      };
+      function setMode(m) {
+        modeStage.innerHTML = modeHtml[m];
+        modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
+      }
+      modeBtns.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+      setMode('standard');
+
+      /* ------------------------------------------------------------------- */
+      /* 3. SLIDE 02: 6-STEP PIPELINE + DENSE VS MOE                         */
+      /* ------------------------------------------------------------------- */
+      const pipeSlider = document.getElementById('pipeSlider');
+      const pipeTabs = document.querySelectorAll('#pipeTabs .tab-btn');
+      const pipeTitle = document.getElementById('pipeTitle');
+      const pipeDesc = document.getElementById('pipeDesc');
+      const pipeBadge = document.getElementById('pipeBadge');
+      const pipeBody = document.getElementById('pipeBody');
+      const pipePrev = document.getElementById('pipePrev');
+      const pipeNext = document.getElementById('pipeNext');
+      const pipeAutoBtn = document.getElementById('pipeAutoBtn');
+      let pipeStep = 0, pipeTimer = null, tempVal = 0.7;
+
+      const einToks = [
+        { t: 'Einstein', id: 41208 },
+        { t: '’s', id: 753 },
+        { t: 'equation', id: 16492 },
+        { t: 'is', id: 374 }
+      ];
+      const nextLogits = [
+        { tok: 'E', l: 5.0 },
+        { tok: 'famous', l: 3.6 },
+        { tok: 'written', l: 2.8 },
+        { tok: 'known', l: 2.1 }
+      ];
+
+      function softmax(T) {
+        const eff = Math.max(0.05, T);
+        const ex = nextLogits.map((x) => Math.exp(x.l / eff));
+        const s = ex.reduce((a, b) => a + b, 0);
+        return nextLogits.map((x, i) => ({ tok: x.tok, p: (ex[i] / s) * 100 }));
+      }
+
+      function renderPipe(idx) {
+        pipeStep = Math.max(0, Math.min(5, idx));
+        pipeSlider.value = pipeStep;
+        pipeTabs.forEach((b, i) => b.classList.toggle('active', i === pipeStep));
+        pipePrev.disabled = pipeStep === 0;
+        pipeNext.disabled = pipeStep === 5;
+
+        if (pipeStep === 0) {
+          pipeTitle.textContent = '01 · Tokenization';
+          pipeDesc.textContent = 'Text is split into sub-word tokens and mapped to integer vocabulary IDs.';
+          pipeBadge.textContent = '4 Tokens';
+          pipeBody.innerHTML = `
+            <div style="text-align:center; font-size:28px; font-weight:700; letter-spacing:-0.03em;">"Einstein’s equation is"</div>
+            <div style="text-align:center; color:var(--muted); font-weight:600;">↓ Tokenizer</div>
+            <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
+              ${einToks.map((x) => `<div class="token-pill">${x.t}<span class="token-sub">ID ${x.id}</span></div>`).join('')}
+            </div>
+          `;
+        } else if (pipeStep === 1) {
+          pipeTitle.textContent = '02 · Embeddings';
+          pipeDesc.textContent = 'Each token ID looks up a dense vector of floating-point numbers representing meaning.';
+          pipeBadge.textContent = 'Shape: [4, d_model]';
+          const vecs = ['[0.24, -0.81, 0.52, …]', '[-0.12, 0.44, -0.09, …]', '[0.71, 0.19, -0.63, …]', '[0.05, -0.31, 0.28, …]'];
+          pipeBody.innerHTML = `
+            <div class="grid-4">
+              ${einToks.map((x, i) => `
+                <div class="tile" style="background:var(--card); align-items:center; text-align:center;">
+                  <div style="font-weight:700; font-size:17px;">${x.t}</div>
+                  <div class="mono" style="font-size:13px; color:var(--blue); background:var(--blue-soft); padding:8px 10px; border-radius:10px; width:100%;">${vecs[i]}</div>
+                </div>
+              `).join('')}
+            </div>
+          `;
+        } else if (pipeStep === 2) {
+          pipeTitle.textContent = '03 · Attention (Q, K, V)';
+          pipeDesc.textContent = 'Token "equation" compares its Query (Q) against earlier Keys (K) to mix their Values (V).';
+          pipeBadge.textContent = 'Contextual Mixing';
+          pipeBody.innerHTML = `
+            <div class="grid-3">
+              <div class="tile" style="background:var(--card);"><strong style="color:var(--blue); font-size:20px;">Q · Query</strong><span class="muted" style="font-size:14px;">What am I looking for?</span></div>
+              <div class="tile" style="background:var(--card);"><strong style="color:var(--green); font-size:20px;">K · Key</strong><span class="muted" style="font-size:14px;">How should others match me?</span></div>
+              <div class="tile" style="background:var(--card);"><strong style="color:var(--amber); font-size:20px;">V · Value</strong><span class="muted" style="font-size:14px;">What info can I contribute?</span></div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:10px; max-width:680px; margin:0 auto; width:100%;">
+              ${[['Einstein', 65], ['’s', 10], ['equation', 25]].map(([t, n]) => `
+                <div class="bar-row"><strong>${t}</strong><div class="bar-track"><div class="bar-fill" style="width:${n}%"></div></div><strong class="mono">${n}%</strong></div>
+              `).join('')}
+            </div>
+          `;
+        } else if (pipeStep === 3) {
+          pipeTitle.textContent = '04 · Parallel Prefill & KV Cache';
+          pipeDesc.textContent = 'All prompt tokens run in parallel, saving K & V vectors in GPU memory and emitting the first token "E".';
+          pipeBadge.textContent = 'Compute-Bound -> Sets TTFT';
+          pipeBody.innerHTML = `
+            <div style="display:flex; justify-content:center; align-items:center; gap:10px; flex-wrap:wrap;">
+              ${einToks.map((x) => `<span class="token-pill green" style="font-size:16px; padding:10px 14px;">${x.t} · K,V</span>`).join('')}
+              <span style="font-size:22px; color:var(--muted);">→</span>
+              <span class="token-pill blue" style="font-size:18px; padding:10px 18px;">E</span>
+            </div>
+            <p style="text-align:center; font-size:14px;" class="muted"><strong>Green</strong> = cached in GPU VRAM (reused on every future step). <strong>Blue</strong> = first generated token.</p>
+          `;
+        } else if (pipeStep === 4) {
+          pipeTitle.textContent = '05 · Autoregressive Decode & Sampling';
+          pipeDesc.textContent = 'Generates one token per step (E → = → mc → ²) while reading weights + KV cache. Drag Temperature to adjust sampling.';
+          pipeBadge.textContent = 'Memory-BW Bound -> Sets ITL';
+          const renderBars = (T) => softmax(T).map((x) => `
+            <div class="bar-row"><strong class="mono">"${x.tok}"</strong><div class="bar-track"><div class="bar-fill" style="width:${x.p.toFixed(1)}%"></div></div><strong class="mono">${x.p.toFixed(0)}%</strong></div>
+          `).join('');
+          pipeBody.innerHTML = `
+            <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+              <span class="token-pill green" style="font-size:16px; padding:8px 14px;">E</span>
+              <span class="token-pill green" style="font-size:16px; padding:8px 14px;">=</span>
+              <span class="token-pill green" style="font-size:16px; padding:8px 14px;">mc</span>
+              <span class="token-pill blue" style="font-size:16px; padding:8px 14px;">²</span>
+            </div>
+            <div style="max-width:640px; margin:0 auto; width:100%; display:flex; flex-direction:column; gap:12px;">
+              <div class="card-head" style="background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 16px;">
+                <strong>Temperature</strong>
+                <input type="range" id="tempRange" min="0.0" max="1.5" step="0.1" value="${tempVal}" style="max-width:280px;" />
+                <strong id="tempOut" class="mono" style="color:var(--blue);">${tempVal.toFixed(1)}</strong>
+              </div>
+              <div id="tempBars" style="display:flex; flex-direction:column; gap:8px;">${renderBars(tempVal)}</div>
+            </div>
+          `;
+          document.getElementById('tempRange').addEventListener('input', (e) => {
+            tempVal = parseFloat(e.target.value);
+            document.getElementById('tempOut').textContent = tempVal.toFixed(1);
+            document.getElementById('tempBars').innerHTML = renderBars(tempVal);
+          });
+        } else {
+          pipeTitle.textContent = '06 · Multi-Turn & Prefix Caching';
+          pipeDesc.textContent = 'Chat APIs are stateless: clients resend the whole conversation. Prefix caching reuses matching KV blocks.';
+          pipeBadge.textContent = 'Prefix Cache HIT';
+          pipeBody.innerHTML = `
+            <div class="grid-2">
+              <div class="tile" style="background:var(--green-soft); border-color:#bce3ca;">
+                <span class="badge green" style="align-self:flex-start;">Reused Prefix (Cache Hit)</span>
+                <p class="mono" style="font-size:14px; margin-top:6px;">User: Einstein’s equation is<br/>Assistant: E = mc²</p>
+              </div>
+              <div class="tile" style="background:var(--blue-soft); border-color:#c2dfff;">
+                <span class="badge blue" style="align-self:flex-start;">New User Turn (Prefill Suffix Only)</span>
+                <p class="mono" style="font-size:14px; margin-top:6px;">User: What is his full name?</p>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      pipeSlider.addEventListener('input', (e) => renderPipe(+e.target.value));
+      pipeTabs.forEach((b) => b.addEventListener('click', () => renderPipe(+b.dataset.step)));
+      pipePrev.addEventListener('click', () => renderPipe(pipeStep - 1));
+      pipeNext.addEventListener('click', () => renderPipe(pipeStep + 1));
+      pipeAutoBtn.addEventListener('click', () => {
+        if (pipeTimer) { clearInterval(pipeTimer); pipeTimer = null; pipeAutoBtn.textContent = '▶ Auto-Play'; }
+        else { pipeAutoBtn.textContent = '❚❚ Pause'; pipeTimer = setInterval(() => renderPipe((pipeStep + 1) % 6), 2600); }
+      });
+      document.getElementById('kitchenBtn').addEventListener('click', () => {
+        const kb = document.getElementById('kitchenBox');
+        kb.style.display = kb.style.display === 'none' ? 'block' : 'none';
+      });
+      renderPipe(0);
+
+      // Dense vs MoE Visualizer
+      const moeBtns = document.querySelectorAll('#moeTabGroup .tab-btn');
+      const moeStage = document.getElementById('moeStage');
+      function renderMoe(key) {
+        moeBtns.forEach((b) => b.classList.toggle('active', b.dataset.moe === key));
+        const cfg = {
+          dense: { title: 'Dense 70B — 100% of weights read per token', total: '70B', active: '70B (100%)', on: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] },
+          qwen: { title: 'Qwen3-30B-A3B — Sparse MoE (8 of 128 experts)', total: '30.5B', active: '3.3B (~11%)', on: [1, 6, 11] },
+          ergo: { title: 'Amazon Ergo 1.1T — Frontier Sparse MoE', total: '1.1T', active: '~55B (5%)', on: [2, 9, 14] }
+        }[key];
+        const onSet = new Set(cfg.on);
+        moeStage.innerHTML = `
+          <div class="card-head" style="margin-bottom:14px;">
+            <h3>${cfg.title}</h3>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <span class="badge mono">VRAM = ${cfg.total} Total</span>
+              <span class="badge blue mono">Speed = ${cfg.active} Active</span>
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:130px 1fr 130px; gap:14px; align-items:center;">
+            <div class="tile" style="background:var(--card); align-items:center; text-align:center; padding:12px;">
+              <strong>Token</strong><span class="muted" style="font-size:12px;">→ Router</span>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(8, minmax(0, 1fr)); gap:8px;">
+              ${Array.from({ length: 16 }, (_, i) => `
+                <div style="height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-size:12px; font-weight:700; border:1px solid ${onSet.has(i) ? '#0071e3' : '#d8d8dd'}; background:${onSet.has(i) ? '#0071e3' : '#ffffff'}; color:${onSet.has(i) ? '#ffffff' : '#9c9ca3'};">E${i + 1}</div>
+              `).join('')}
+            </div>
+            <div class="tile" style="background:var(--green-soft); border-color:#bce3ca; align-items:center; text-align:center; padding:12px; color:var(--green);">
+              <strong>Output</strong><span style="font-size:12px;">Weighted Sum</span>
+            </div>
+          </div>
+        `;
+      }
+      moeBtns.forEach((b) => b.addEventListener('click', () => renderMoe(b.dataset.moe)));
+      renderMoe('qwen');
+
+      /* ------------------------------------------------------------------- */
+      /* 4. SLIDE 03: 8-ENGINE TABLE                                         */
+      /* ------------------------------------------------------------------- */
+      const engData = [
+        { name: 'vLLM', cat: 'production', label: 'Production GPU', desc: 'PagedAttention, continuous batching, OpenAI-compatible server; industry default for open-weight serving.' },
+        { name: 'SGLang', cat: 'production', label: 'Production GPU', desc: 'RadixAttention prefix caching & fast structured/JSON decoding; high-throughput agent workloads.' },
+        { name: 'TensorRT-LLM', cat: 'production', label: 'Production GPU', desc: 'Compiled NVIDIA CUDA/FP8/FP4 engines; peak FLOPs on dedicated NVIDIA clusters.' },
+        { name: 'llama.cpp', cat: 'local', label: 'Local / Edge', desc: 'Pure C/C++ GGUF runtime; runs across CPU, Metal, CUDA, and low-RAM laptops.' },
+        { name: 'Ollama', cat: 'local', label: 'Local / Edge', desc: 'Developer-friendly wrapper around llama.cpp with model registry & local REST API.' },
+        { name: 'MLX', cat: 'local', label: 'Local / Edge', desc: 'Apple Silicon native framework leveraging Unified Memory with zero CPU-GPU copy overhead.' },
+        { name: 'Edge0 (edge0-infer)', cat: 'local', label: 'Local / Edge', desc: 'Ultra-lightweight edge & on-device inference runtime for constrained hardware, IoT, and zero-dependency local execution.' },
+        { name: 'JetStream', cat: 'accelerator', label: 'Accelerator', desc: "Google's throughput-optimized engine designed specifically for Cloud TPUs (JAX/PyTorch)." }
+      ];
+      const engTbody = document.getElementById('engTbody');
+      const engFilters = document.querySelectorAll('#engFilters .tab-btn');
+      function renderEng(cat) {
+        engFilters.forEach((b) => b.classList.toggle('active', b.dataset.cat === cat));
+        const list = cat === 'all' ? engData : engData.filter((x) => x.cat === cat);
+        engTbody.innerHTML = list.map((x) => `
+          <tr>
+            <td class="mono" style="font-weight:700; white-space:nowrap;">${x.name}</td>
+            <td><span class="badge">${x.label}</span></td>
+            <td class="muted">${x.desc}</td>
+          </tr>
+        `).join('');
+      }
+      engFilters.forEach((b) => b.addEventListener('click', () => renderEng(b.dataset.cat)));
+      renderEng('all');
+
+      /* ------------------------------------------------------------------- */
+      /* 5. SLIDE 04: PAGEDATTENTION (LIGHT) + CONTINUOUS BATCHING           */
+      /* ------------------------------------------------------------------- */
+      const paSliders = ['A', 'B', 'C', 'D'].map((k) => document.getElementById(`pa${k}`));
+      const paVals = ['A', 'B', 'C', 'D'].map((k) => document.getElementById(`paVal${k}`));
+      const paStyles = [
+        { bg: '#e7f2ff', bd: '#0071e3', fg: '#0071e3', k: 'A' },
+        { bg: '#e4f3e9', bd: '#187747', fg: '#187747', k: 'B' },
+        { bg: '#fff4e5', bd: '#b25000', fg: '#b25000', k: 'C' },
+        { bg: '#f1ecff', bd: '#6938ef', fg: '#6938ef', k: 'D' }
+      ];
+
+      function updatePa() {
+        const toks = paSliders.map((s) => +s.value);
+        toks.forEach((t, i) => paVals[i].textContent = `${t.toLocaleString()} tokens`);
+        const totalMax = 32768; // 4 * 8192
+        const sum = toks.reduce((a, b) => a + b, 0);
+        const occ = (sum / totalMax) * 3.50;
+        const reuse = Math.max(0, 3.50 - occ);
+        document.getElementById('paOcc').textContent = `${occ.toFixed(2)} GiB`;
+        document.getElementById('paOccBar').style.width = `${(occ / 3.50) * 100}%`;
+        document.getElementById('paReuse').textContent = `${reuse.toFixed(2)} GiB`;
+
+        // 32 physical blocks (1 block = 1024 tokens)
+        const pages = toks.map((t) => Math.round(t / 1024));
+        const phys = Array(32).fill(null);
+        let ptr = 0;
+        const maxP = Math.max(...pages);
+        for (let step = 0; step < maxP; step++) {
+          for (let u = 0; u < 4; u++) {
+            if (step < pages[u] && ptr < 32) { phys[ptr++] = { u, lbl: `${paStyles[u].k}${step + 1}` }; }
+          }
+        }
+        const freeCount = 32 - ptr;
+        document.getElementById('paFreeBadge').textContent = `${freeCount} Free / Reusable`;
+        document.getElementById('paGrid').innerHTML = phys.map((c) => c
+          ? `<div style="height:40px; border-radius:10px; background:${paStyles[c.u].bg}; border:1.5px solid ${paStyles[c.u].bd}; color:${paStyles[c.u].fg}; display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-size:12px; font-weight:700;">${c.lbl}</div>`
+          : `<div style="height:40px; border-radius:10px; background:#ffffff; border:1.5px dashed #bce3ca; color:#187747; display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-size:11px; font-weight:600;">Free</div>`
+        ).join('');
+      }
+      paSliders.forEach((s) => s.addEventListener('input', updatePa));
+      document.getElementById('paMaxBtn').addEventListener('click', () => { paSliders.forEach((s) => s.value = 8192); updatePa(); });
+      document.getElementById('paResetBtn').addEventListener('click', () => { [2048, 3840, 5632, 1792].forEach((v, i) => paSliders[i].value = v); updatePa(); });
+      updatePa();
+
+      // Static vs Continuous Batching (12 ticks, 1200ms default)
+      const stData = [
+        ['P:R1','D:R1','D:R1','D:R1','IDLE','IDLE','IDLE','IDLE','IDLE','P:R4','D:R4','D:R4'],
+        ['P:R2','D:R2','D:R2','D:R2','D:R2','D:R2','IDLE','IDLE','IDLE','P:R5','D:R5','D:R5'],
+        ['P:R3','D:R3','D:R3','D:R3','D:R3','D:R3','D:R3','D:R3','D:R3','FREE','FREE','FREE']
+      ];
+      const ctData = [
+        ['P:R1','D:R1','D:R1','D:R1','P:R4','D:R4','D:R4','D:R4','FREE','FREE','FREE','FREE'],
+        ['P:R2','D:R2','D:R2','D:R2','D:R2','D:R2','P:R5','D:R5','D:R5','FREE','FREE','FREE'],
+        ['P:R3','D:R3','D:R3','D:R3','D:R3','D:R3','D:R3','D:R3','D:R3','FREE','FREE','FREE']
+      ];
+      let cbTick = 12, cbTimer = null;
+
+      function renderCb() {
+        document.getElementById('cbTickBadge').textContent = `Tick T${cbTick} / T12`;
+        const draw = (rows) => rows.map((r, i) => `
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="mono muted" style="font-size:12px; width:46px;">Slot ${i + 1}</span>
+            <div style="display:grid; grid-template-columns:repeat(12, minmax(0, 1fr)); gap:4px; flex:1;">
+              ${r.map((cell, t) => {
+                if (t >= cbTick) return `<div style="height:32px; border-radius:7px; background:#ffffff; border:1px solid #e2e2e7;"></div>`;
+                if (cell === 'IDLE') return `<div class="hatched-idle" style="height:32px; border-radius:7px; border:1px solid #f5c2c2; color:#c92a2a; font-family:var(--font-mono); font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center;">Idle</div>`;
+                if (cell === 'FREE') return `<div style="height:32px; border-radius:7px; background:#e4f3e9; border:1px dashed #bce3ca; color:#187747; font-family:var(--font-mono); font-size:10px; font-weight:600; display:flex; align-items:center; justify-content:center;">Free</div>`;
+                if (cell.startsWith('P:')) return `<div style="height:32px; border-radius:7px; background:#fff4e5; border:1px solid #f5d3a6; color:#b25000; font-family:var(--font-mono); font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center;">${cell}</div>`;
+                return `<div style="height:32px; border-radius:7px; background:#e7f2ff; border:1px solid #b8daff; color:#0071e3; font-family:var(--font-mono); font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center;">${cell.replace('D:','')}</div>`;
+              }).join('')}
+            </div>
+          </div>
+        `).join('');
+        document.getElementById('cbStaticTracks').innerHTML = draw(stData);
+        document.getElementById('cbContTracks').innerHTML = draw(ctData);
+        document.getElementById('cbStaticNote').textContent = cbTick < 10 ? 'Slots 1 & 2 sit IDLE waiting for long Req 3 to finish at T9.' : 'Req 4 & Req 5 finally started at T10 after wasted idle cycles.';
+        document.getElementById('cbContNote').textContent = cbTick < 5 ? 'Slots 1–3 decoding; scheduler checks <EOS> every tick.' : 'Req 4 entered Slot 1 at T5; Req 5 entered Slot 2 at T7. Zero idle bubbles!';
+      }
+
+      document.getElementById('cbPlayBtn').addEventListener('click', (e) => {
+        if (cbTimer) { clearInterval(cbTimer); cbTimer = null; e.target.textContent = 'Play'; }
+        else {
+          if (cbTick >= 12) cbTick = 1;
+          renderCb();
+          e.target.textContent = 'Pause';
+          cbTimer = setInterval(() => {
+            cbTick++;
+            renderCb();
+            if (cbTick >= 12) { clearInterval(cbTimer); cbTimer = null; e.target.textContent = 'Play'; }
+          }, 1200);
+        }
+      });
+      document.getElementById('cbStepBtn').addEventListener('click', () => { cbTick = (cbTick % 12) + 1; renderCb(); });
+      document.getElementById('cbResetBtn').addEventListener('click', () => { if (cbTimer) clearInterval(cbTimer); cbTimer = null; document.getElementById('cbPlayBtn').textContent = 'Play'; cbTick = 1; renderCb(); });
+      renderCb();
+
+      /* ------------------------------------------------------------------- */
+      /* 6. SLIDE 05: PRECISION RULER + OFFICIAL ERGO H200 CONFIG INSPECTOR  */
+      /* ------------------------------------------------------------------- */
+      const wVals = [
+        0.7341, -1.1824, 0.4109, -0.2518,
+        0.9204, 0.1482, -0.6420, 0.5311,
+        -0.8755, 0.3190, -0.0844, 1.0912,
+        0.6028, -0.4915, 0.2150, -0.7683
+      ];
+      const qSpecs = {
+        bf16: { step: 0.0001, mem: '1× Size · 2.0 B/weight', ticks: 48, lbl: '65,536 tick marks', dec: 4 },
+        fp8:  { step: 0.02,   mem: '2× Smaller · 1.0 B/weight', ticks: 24, lbl: '256 tick marks', dec: 3 },
+        mxfp4:{ step: 0.125,  mem: '4× Smaller · 0.55 B/weight', ticks: 12, lbl: '16 block-scaled ticks', dec: 3 },
+        int4: { step: 0.25,   mem: '4× Smaller · 0.5 B/weight', ticks: 8,  lbl: '16 uniform ticks', dec: 2 }
+      };
+
+      function renderQ(mode) {
+        document.querySelectorAll('#qTabGroup .tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.q === mode));
+        const sp = qSpecs[mode];
+        document.getElementById('qMemBadge').textContent = sp.mem;
+        document.getElementById('qTickBadge').textContent = sp.lbl;
+
+        document.getElementById('qMatrix').innerHTML = wVals.map((v, i) => {
+          const q = mode === 'bf16' ? v : Math.round(v / sp.step) * sp.step;
+          const hl = i === 0;
+          return `<div style="padding:10px 6px; border-radius:10px; text-align:center; font-family:var(--font-mono); font-size:13px; font-weight:700; background:${hl ? '#e7f2ff' : '#ffffff'}; border:1.5px solid ${hl ? '#0071e3' : '#e2e2e7'}; color:${hl ? '#0071e3' : '#1d1d1f'};">${q.toFixed(sp.dec)}</div>`;
+        }).join('');
+
+        const orig = 0.7341;
+        const snapped = mode === 'bf16' ? orig : Math.round(orig / sp.step) * sp.step;
+        const err = Math.abs(orig - snapped);
+        document.getElementById('qPlainBadge').textContent = `Original: ${orig.toFixed(4)} → Stored: ${snapped.toFixed(sp.dec)} | Rounding Error: ${err.toFixed(3)}`;
+
+        // Precision Ruler SVG (0.0 to 1.0 scale)
+        const mapX = (val) => 36 + val * 448;
+        const ox = mapX(orig);
+        const sx = mapX(snapped);
+        let svg = `
+          <text x="36" y="24" font-size="12" font-weight="700" fill="#5c5c63">Fine Ruler (BF16 Original)</text>
+          <line x1="36" y1="46" x2="484" y2="46" stroke="#b0b0b8" stroke-width="2" />
+        `;
+        for (let i = 0; i <= 40; i++) {
+          const x = 36 + (i / 40) * 448;
+          svg += `<line x1="${x}" y1="40" x2="${x}" y2="52" stroke="#c7c7cc" stroke-width="1" />`;
+        }
+        svg += `<circle cx="${ox}" cy="46" r="6" fill="#0071e3" stroke="#ffffff" stroke-width="2" />`;
+
+        svg += `
+          <text x="36" y="102" font-size="12" font-weight="700" fill="#0071e3">Coarse Ruler (${mode.toUpperCase()} Available Tick Marks)</text>
+          <line x1="36" y1="126" x2="484" y2="126" stroke="#1d1d1f" stroke-width="2.2" />
+        `;
+        for (let i = 0; i <= sp.ticks; i++) {
+          const x = 36 + (i / sp.ticks) * 448;
+          svg += `<line x1="${x}" y1="116" x2="${x}" y2="136" stroke="#0071e3" stroke-width="1.8" />`;
+        }
+        svg += `
+          <line x1="${ox}" y1="54" x2="${sx}" y2="118" stroke="#0071e3" stroke-width="2" stroke-dasharray="4 3" />
+          <circle cx="${sx}" cy="126" r="7" fill="#187747" stroke="#ffffff" stroke-width="2" />
+          <text x="36" y="158" font-size="11" font-family="SF Mono, monospace" fill="#5c5c63">0.0</text>
+          <text x="252" y="158" font-size="11" font-family="SF Mono, monospace" fill="#5c5c63">0.5</text>
+          <text x="468" y="158" font-size="11" font-family="SF Mono, monospace" fill="#5c5c63">1.0</text>
+        `;
+        document.getElementById('qRulerSvg').innerHTML = svg;
+      }
+      document.querySelectorAll('#qTabGroup .tab-btn').forEach((b) => b.addEventListener('click', () => renderQ(b.dataset.q)));
+      renderQ('bf16');
+
+      // Official Amazon Ergo H200 vLLM Recipe Config Inspector (15 clickable flags)
+      const vFlags = [
+        {
+          f: '--max-model-len 1048576',
+          tag: '1M Context Window',
+          d: 'Enables Ergo’s full 1,048,576-token context window (prompt + output) per request.',
+          tip: 'Production tip: Only open 1M context when your cluster has sufficient KV headroom; cap lower if you need more concurrent short sessions.'
+        },
+        {
+          f: '--override-generation-config \'{"max_new_tokens": 131072}\'',
+          tag: '128K Output Cap',
+          d: 'Overrides the default generation ceiling so Ergo can emit up to 131,072 tokens in a single response.',
+          tip: 'Production tip: Essential for always-reasoning agentic models whose internal thinking chains can span tens of thousands of tokens.'
+        },
+        {
+          f: '--enable-prefix-caching',
+          tag: 'TTFT Speedup',
+          d: 'Hashes KV blocks by prompt prefix so shared system prompts, repo context, and multi-turn history skip redundant prefill.',
+          tip: 'Production tip: Mandatory for coding agents (OpenCode / Claude Code) where 90%+ of tokens repeat across turns.'
+        },
+        {
+          f: '--async-scheduling',
+          tag: 'Scheduler Overlap',
+          d: 'Runs the Python/CPU request scheduler asynchronously in parallel with GPU forward passes.',
+          tip: 'Production tip: Hides CPU scheduling jitter so GPUs stay saturated between decode ticks.'
+        },
+        {
+          f: '--enable-expert-parallel',
+          tag: 'MoE Sharding (EP)',
+          d: 'Shards Ergo’s 256 routed MoE experts across GPUs (Expert Parallelism) instead of duplicating all experts on every GPU.',
+          tip: 'Production tip: Critical for 1T+ sparse MoE models so each GPU only stores a fraction of the expert weights.'
+        },
+        {
+          f: '--data-parallel-hybrid-lb',
+          tag: 'Hybrid Load Balancing',
+          d: 'Balances incoming requests across Data Parallel replicas while coordinating MoE expert all-to-all dispatch.',
+          tip: 'Production tip: Prevents hot-spotting on one DP rank when prompts have uneven lengths.'
+        },
+        {
+          f: '--data-parallel-size 16',
+          tag: 'Cluster DP Ranks',
+          d: 'Total number of Data Parallel serving ranks across the deployment (e.g., 16 GPUs across two 8× H200 nodes).',
+          tip: 'Production tip: Scales attention KV cache replicas linearly across GPUs while combining with Expert Parallelism.'
+        },
+        {
+          f: '--data-parallel-size-local 8',
+          tag: 'Local Node Ranks',
+          d: 'Number of Data Parallel ranks hosted on this specific machine (8 H200 GPUs on one p5en.48xlarge node).',
+          tip: 'Production tip: Set equal to the GPU count per node in a multi-node Ray/DP cluster.'
+        },
+        {
+          f: '--data-parallel-address $HEAD_IP',
+          tag: 'Multi-Node Sync',
+          d: 'Network IP of the head node used to coordinate rank discovery and synchronization across nodes.',
+          tip: 'Production tip: Point all worker nodes to the head node’s high-speed EFA/private VPC IP.'
+        },
+        {
+          f: '--enable-auto-tool-choice',
+          tag: 'Agent Tool Calling',
+          d: 'Allows the server to let the model autonomously decide when to emit tool calls versus plain text.',
+          tip: 'Production tip: Required whenever clients pass OpenAI-style tools arrays with tool_choice="auto".'
+        },
+        {
+          f: '--tool-call-parser ergo',
+          tag: 'Tool Parser',
+          d: 'Translates Ergo’s model-specific tool-call tokens into standard OpenAI JSON tool_calls responses.',
+          tip: 'Production tip: Always match the parser name to the model’s exact chat template.'
+        },
+        {
+          f: '--tool-strict-level function',
+          tag: 'Schema Strictness',
+          d: 'Enforces strict schema adherence at the function level so emitted tool arguments match valid JSON signatures.',
+          tip: 'Production tip: Prevents malformed argument crashes in multi-step autonomous coding loops.'
+        },
+        {
+          f: '--reasoning-parser ergo',
+          tag: 'Reasoning Split',
+          d: 'Extracts Ergo’s internal thinking trace into a separate reasoning_content field cleanly separated from the final answer.',
+          tip: 'Production tip: Keeps IDE agents and UI clients from mixing chain-of-thought text into code edits.'
+        },
+        {
+          f: '--speculative-config \'{"method":"dspark","model":"Amazon-FMR/Ergo-dspark","num_speculative_tokens":8,"attention_backend":"FLASH_ATTN","draft_sample_method":"probabilistic","rejection_sample_method":"block"}\'',
+          tag: 'DSpark Speculative Decode',
+          d: 'DSpark uses a tiny draft model (Amazon-FMR/Ergo-dspark) to probabilistically guess 8 tokens ahead; the main 1.1T model verifies the full block in one FlashAttention pass using block rejection sampling.',
+          tip: 'Production tip: Delivers major decode speedups (2×+ tok/s) with mathematically identical output quality—rejected draft tokens are simply discarded.'
+        },
+        {
+          f: '--draft-kv-pool',
+          tag: 'Draft KV Isolation',
+          d: 'Allocates a dedicated KV cache memory pool for the Ergo-dspark draft model separate from the main model’s KV cache.',
+          tip: 'Production tip: Prevents small draft KV allocations from fragmenting or evicting the main 1.1T model’s paged KV blocks.'
+        }
+      ];
+      let selFlag = 0;
+      function renderFlags() {
+        document.getElementById('flagPills').innerHTML = vFlags.map((x, i) => `
+          <button data-i="${i}" style="border:1px solid ${i === selFlag ? '#0071e3' : '#d2d2d7'}; background:${i === selFlag ? '#0071e3' : '#ffffff'}; color:${i === selFlag ? '#ffffff' : '#1d1d1f'}; padding:6px 12px; border-radius:10px; font-family:var(--font-mono); font-size:13px; font-weight:600; cursor:pointer; text-align:left; word-break:break-word;">${x.f}</button>
+        `).join('');
+        document.getElementById('flagTitle').textContent = vFlags[selFlag].f;
+        document.getElementById('flagTag').textContent = vFlags[selFlag].tag;
+        document.getElementById('flagDesc').textContent = vFlags[selFlag].d;
+        document.getElementById('flagTip').textContent = vFlags[selFlag].tip;
+        document.querySelectorAll('#flagPills button').forEach((b) => b.addEventListener('click', () => { selFlag = +b.dataset.i; renderFlags(); }));
+      }
+      renderFlags();
+
+      /* ------------------------------------------------------------------- */
+      /* 7. SLIDE 06: VRAM SIZING CALCULATOR                                 */
+      /* ------------------------------------------------------------------- */
+      const szVram = document.getElementById('szVram');
+      const szParam = document.getElementById('szParam');
+      const szPrec = document.getElementById('szPrec');
+      const szCtx = document.getElementById('szCtx');
+      const szKv = document.getElementById('szKv');
+
+      const szPresets = {
+        ergo:    { vram: 1128, param: 1100, prec: '0.55', ctx: '32768', kv: 32, over: 64 },
+        llama70: { vram: 160,  param: 70,   prec: '1.0',  ctx: '16384', kv: 64, over: 12 },
+        qwen8:   { vram: 24,   param: 8,    prec: '2.0',  ctx: '8192',  kv: 112, over: 2 }
+      };
+      let curOverhead = 64;
+
+      function updateSz() {
+        const vram = +szVram.value;
+        const param = +szParam.value;
+        const bpp = parseFloat(szPrec.value);
+        const ctx = +szCtx.value;
+        const kvKib = +szKv.value;
+
+        document.getElementById('szVramV').textContent = `${vram} GiB`;
+        document.getElementById('szParamV').textContent = `${param} B`;
+        document.getElementById('szPrecV').textContent = szPrec.options[szPrec.selectedIndex].text.split(' ')[0];
+        document.getElementById('szCtxV').textContent = `${ctx / 1024}K`;
+        document.getElementById('szKvV').textContent = `${kvKib} KiB`;
+
+        const wGib = Math.round((param * 1e9 * bpp) / 2 ** 30);
+        const overGib = Math.min(curOverhead, Math.max(2, Math.round(vram * 0.06)));
+        const freeKv = Math.max(0, vram - wGib - overGib);
+        const kvTok = Math.floor((freeKv * 1048576) / kvKib);
+        const conc = Math.floor(kvTok / ctx);
+
+        const wPct = Math.min(100, (wGib / vram) * 100);
+        const oPct = Math.min(100 - wPct, (overGib / vram) * 100);
+        const kPct = Math.max(0, 100 - wPct - oPct);
+
+        document.getElementById('szBarW').style.width = `${wPct}%`;
+        document.getElementById('szBarO').style.width = `${oPct}%`;
+        document.getElementById('szBarK').style.width = `${kPct}%`;
+        document.getElementById('szOutW').textContent = `${wGib} GiB`;
+        document.getElementById('szOutKv').textContent = `${freeKv} GiB`;
+        document.getElementById('szOutTok').textContent = kvTok.toLocaleString();
+        document.getElementById('szOutConc').textContent = `${conc.toLocaleString()} sequences`;
+
+        const st = document.getElementById('szStatus');
+        if (wGib + overGib > vram) { st.textContent = 'OOM — Exceeds VRAM'; st.className = 'badge red'; }
+        else if (conc < 1) { st.textContent = 'KV Pool Too Small'; st.className = 'badge amber'; }
+        else { st.textContent = 'Fits Estimate'; st.className = 'badge green'; }
+      }
+
+      document.querySelectorAll('#szPresets .tab-btn').forEach((b) => b.addEventListener('click', () => {
+        document.querySelectorAll('#szPresets .tab-btn').forEach((x) => x.classList.toggle('active', x === b));
+        const p = szPresets[b.dataset.p];
+        szVram.value = p.vram; szParam.value = p.param; szPrec.value = p.prec; szCtx.value = p.ctx; szKv.value = p.kv; curOverhead = p.over;
+        updateSz();
+      }));
+      [szVram, szParam, szPrec, szCtx, szKv].forEach((el) => el.addEventListener('input', updateSz));
+      updateSz();
+
+      /* ------------------------------------------------------------------- */
+      /* 8. SLIDE 07: BENCHMARK CURVE & VERIFIED MODEL QUALITY TABLE         */
+      /* ------------------------------------------------------------------- */
+      const bmSlider = document.getElementById('bmSlider');
+      function bmCalc(c) {
+        const agg = 2200 * (1 - Math.exp(-c / 34));
+        const utps = agg / c;
+        const ttftMs = 260 + 9 * c + Math.pow(Math.max(0, c - 48) / 20, 2.2) * 850;
+        return { agg, utps, ttftMs };
+      }
+
+      (function drawBm() {
+        let dT = '', dL = '';
+        for (let c = 1; c <= 128; c++) {
+          const x = 36 + ((c - 1) / 127) * 444;
+          const m = bmCalc(c);
+          const yT = 142 - (m.agg / 2300) * 116;
+          const yL = 142 - Math.min(1, m.ttftMs / 5000) * 116;
+          dT += (c === 1 ? `M ${x} ${yT}` : ` L ${x} ${yT}`);
+          dL += (c === 1 ? `M ${x} ${yL}` : ` L ${x} ${yL}`);
+        }
+        document.getElementById('bmPathTps').setAttribute('d', dT);
+        document.getElementById('bmPathLat').setAttribute('d', dL);
+      })();
+
+      function updateBm() {
+        const c = +bmSlider.value;
+        document.getElementById('bmUsersBadge').textContent = `Users: ${c}`;
+        const m = bmCalc(c);
+        const x = 36 + ((c - 1) / 127) * 444;
+        const yT = 142 - (m.agg / 2300) * 116;
+        const yL = 142 - Math.min(1, m.ttftMs / 5000) * 116;
+        document.getElementById('bmCursor').setAttribute('x1', x);
+        document.getElementById('bmCursor').setAttribute('x2', x);
+        document.getElementById('bmDotTps').setAttribute('cx', x);
+        document.getElementById('bmDotTps').setAttribute('cy', yT);
+        document.getElementById('bmDotLat').setAttribute('cx', x);
+        document.getElementById('bmDotLat').setAttribute('cy', yL);
+
+        document.getElementById('bmTtft').textContent = m.ttftMs >= 1000 ? `${(m.ttftMs / 1000).toFixed(2)} s` : `${Math.round(m.ttftMs)} ms`;
+        document.getElementById('bmUtps').textContent = `${Math.round(m.utps)} tok/s`;
+        const slo = document.getElementById('bmSlo');
+        if (m.ttftMs < 1200 && m.utps >= 25) { slo.textContent = 'Healthy'; slo.style.color = '#187747'; }
+        else if (m.ttftMs < 2200 && m.utps >= 18) { slo.textContent = 'Degraded'; slo.style.color = '#b25000'; }
+        else { slo.textContent = 'Saturated'; slo.style.color = '#c92a2a'; }
+      }
+      bmSlider.addEventListener('input', updateBm);
+      updateBm();
+
+      // Verified Dec 2026 Model Quality Table
+      const mqRows = [
+        { name: 'Claude Opus 5.6', tb: 73.0, tbSub: 'v4.1', fc: 57.6, aa: 65, swe: 79.9, sweLbl: 'SWE-bench Verified' },
+        { name: 'GPT-6.3 Astra',   tb: 67.3, tbSub: 'v4.1', fc: 44.1, aa: 61, swe: null, sweLbl: 'Not reported' },
+        { name: 'Gemini 4 Neon',   tb: 65.2, tbSub: 'v4.1', fc: 46.2, aa: 59, swe: null, sweLbl: 'Not reported' },
+        { name: 'Amazon Ergo (Open-Weights)', tb: 46.2, tbSub: 'v4.0*', fc: 28.8, aa: 38, swe: 74.2, sweLbl: 'DeepSWE*' }
+      ];
+      const cellBar = (v, suffix = '%', sub = '') => `
+        <div style="display:flex; flex-direction:column; gap:3px;">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span class="mono" style="font-weight:700; min-width:52px;">${v}${suffix}</span>
+            <div class="bar-track" style="flex:1; height:10px;"><div class="bar-fill" style="width:${v}%;"></div></div>
+          </div>
+          ${sub ? `<span class="muted" style="font-size:11.5px;">${sub}</span>` : ''}
+        </div>
+      `;
+      document.getElementById('mqTbody').innerHTML = mqRows.map((r) => `
+        <tr>
+          <td style="font-weight:700;">${r.name}</td>
+          <td>${cellBar(r.tb, '%', r.tbSub)}</td>
+          <td>${cellBar(r.fc, '%')}</td>
+          <td>${cellBar(r.aa, '')}</td>
+          <td>${r.swe !== null ? cellBar(r.swe, '%', r.sweLbl) : `<span class="muted mono" style="font-size:13px;">— (${r.sweLbl})</span>`}</td>
+        </tr>
+      `).join('');
+    })();
+  </script>
+</body>
+</html>
