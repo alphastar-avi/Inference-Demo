@@ -2,6 +2,10 @@
 
 Hands-on projects and reference material for the inference crash course.
 
+## Hands-On 1 · Local LLM in OpenCode
+
+Start Qwen3 locally and chat with it from OpenCode. The lab includes macOS and Windows setup, a ready-to-use config, and an optional vLLM server. [Open the lab](hands-on-01-opencode/)
+
 ## ToolCall
 
 [ToolCall](ToolCall/) is a Go terminal app that sends prompts to local Ollama, traces streamed inference, and validates tool calls before running desktop controls on macOS or Windows.

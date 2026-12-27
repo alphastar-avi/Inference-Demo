@@ -1,0 +1,28 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "ollama": {
+      "name": "Ollama Qwen",
+      "settings": {
+        "baseURL": "http://127.0.0.1:11435/v1"
+      }
+    },
+    "vllm-local": {
+      "name": "Local vLLM",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:8000/v1",
+        "apiKey": "local-poc-no-key-required"
+      },
+      "models": {
+        "qwen3-0.6b": {
+          "name": "Qwen 3 0.6B (Local)",
+          "limit": {
+            "context": 8000,
+            "output": 512
+          }
+        }
+      }
+    }
+  }
+}
