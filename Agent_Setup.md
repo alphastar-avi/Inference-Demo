@@ -53,4 +53,14 @@ Report one short line per lab with **Pass**, **Blocked**, or **Untested**, what 
 
 ## Optional · vLLM
 
-Ask whether the student wants to try vLLM after the Ollama checks. All three labs can use Ollama. vLLM typically requires more setup and compute, including a supported GPU and enough memory for model weights and the KV cache. On Windows use WSL2 with compatible GPU support. Use the [optional vLLM instructions](hands-on-01-opencode/README.md#optional--serve-with-vllm) and [GPU prerequisites](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/) if the student opts in. The vLLM endpoint can be used by OpenCode and the benchmark. ToolCall uses Ollama's native API.
+Ask whether the student wants to try vLLM after the Ollama checks. All three labs can use Ollama. vLLM typically requires more setup and compute, including a supported GPU and enough memory for model weights and the KV cache. On Windows use WSL2 with compatible GPU support. Use the [optional vLLM instructions](hands-on-01-opencode/README.md#optional--serve-with-vllm) and [GPU prerequisites](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/) if the student opts in.
+
+1. **Install vLLM separately** in a GPU-compatible Python environment. Follow the [vLLM install instructions](https://docs.vllm.ai/en/stable/getting_started/quickstart/) for your hardware, then check `vllm --version`. The Ollama model store is separate from the Hugging Face model files used by this lab.
+2. **Prepare the model weights.** For a classroom run, download them ahead of time with the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/guides/cli). Run this from the same directory where you will launch `vllm serve`.
+
+   ```sh
+   hf download Qwen/Qwen3-0.6B --local-dir ./model-cache/models/Qwen--Qwen3-0.6B
+   ```
+
+   You can also pass `Qwen/Qwen3-0.6B` to `vllm serve` and let it download and cache the weights on first startup.
+3. **Start and check the server.** Use the lab's serve command and wait for `http://127.0.0.1:8000/v1/models` to list `qwen3-0.6b`. OpenCode and the benchmark can use that endpoint. ToolCall uses Ollama's native API.
