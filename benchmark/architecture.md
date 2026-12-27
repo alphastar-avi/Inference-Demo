@@ -23,4 +23,4 @@ The suggested level starts at 1. Every request must succeed with measurable ITL.
 
 ## Limits
 
-Loopback HTTP only, no redirects or proxy, 1 MiB per stream, 30 seconds per request and 90 seconds overall. A maximum of 4 means at most 21 requests including warm-up, or 504 requested output tokens. This bounds client load. Server memory depends on model size, context allocation and scheduler configuration. Start at 1 on constrained machines. The CLI leaves server and model lifetime to the operator.
+Loopback HTTP only, no redirects or proxy, 1 MiB per stream, 30 seconds per request and 90 seconds overall. A maximum of 8 means at most 73 requests including warm-up, or 1,752 requested output tokens. The interactive default is 2. This bounds client load. Server memory depends on model size, context allocation and scheduler configuration. Start at 1 on constrained machines. The CLI leaves server and model lifetime to the operator.

@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	limit  = 4
+	limit  = 8
 	bursts = 2
 )
 
@@ -127,7 +127,8 @@ func printThroughput(rows []row) {
 func run() error {
 	url := flag.String("url", "", "local OpenAI-compatible endpoint")
 	model := flag.String("model", "", "served model ID")
-	maximum := flag.String("max", "", "maximum concurrency (1-4)")
+	maxLabel := fmt.Sprintf("Max concurrency (1-%d)", limit)
+	maximum := flag.String("max", "", maxLabel)
 	flag.Parse()
 	in := bufio.NewScanner(os.Stdin)
 	ask := func(value, label, def string) string {
@@ -155,9 +156,9 @@ func run() error {
 	if name == "" || strings.Contains(strings.ToLower(name), ":cloud") || strings.HasSuffix(strings.ToLower(name), "-cloud") {
 		return errors.New("enter a local model ID")
 	}
-	cap, err := strconv.Atoi(ask(*maximum, "Max concurrency (1-4)", "2"))
+	cap, err := strconv.Atoi(ask(*maximum, maxLabel, "2"))
 	if err != nil || cap < 1 || cap > limit {
-		return errors.New("maximum must be 1 to 4")
+		return fmt.Errorf("maximum must be 1 to %d", limit)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
