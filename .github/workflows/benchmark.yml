@@ -1,0 +1,59 @@
+name: Verify and release benchmark
+
+on:
+  push:
+    branches: [main]
+    paths: ['benchmark/**', '.github/workflows/benchmark.yml']
+  pull_request:
+    paths: ['benchmark/**', '.github/workflows/benchmark.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: benchmark
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: benchmark/go.mod
+          cache: false
+      - run: go test ./... && go vet ./...
+      - run: bash package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark
+          path: benchmark/dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: benchmark
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="benchmark-${GITHUB_SHA:0:12}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            exit 0
+          fi
+          gh release create "$tag" dist/*.zip dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Inference benchmark · ${GITHUB_SHA:0:12}" --latest=false \
+            --notes "Download the ZIP for your OS and CPU and extract it. Start Ollama or vLLM. On macOS or Linux run \`chmod +x inference-benchmark\` and \`./inference-benchmark\`. On Windows open PowerShell in the extracted folder and run \`.\\inference-benchmark.exe\`. See the [benchmark guide](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/benchmark) for server setup and flags."

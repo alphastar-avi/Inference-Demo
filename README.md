@@ -22,6 +22,8 @@ curl -fsSL https://raw.githubusercontent.com/alphastar-avi/Inference-Demo/main/T
 
 [benchmark](benchmark/) measures streaming latency, throughput and errors at 1–4 concurrent requests with Ollama or vLLM. With a server running, use `cd benchmark` and `go run .`.
 
+[Download a benchmark binary for macOS, Windows or Linux](https://github.com/alphastar-avi/Inference-Demo/releases?q=benchmark-).
+
 For guided setup, paste this into a coding agent.
 
 ```text
