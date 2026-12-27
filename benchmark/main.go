@@ -13,24 +13,30 @@ import (
 	"time"
 )
 
-const limit = 4
+const (
+	limit  = 4
+	bursts = 2
+)
 
 type row struct {
 	n, attempts, failed, measured int
 	first, itl, total, rate       float64
 	err                           error
+	overlap, comparable           int
 }
 
 func measure(ctx context.Context, n int, send func(int) sample) row {
 	r := row{n: n}
 	var elapsed time.Duration
-	for wave := 0; wave < 2; wave++ {
+	for wave := 0; wave < bursts; wave++ {
 		results := make(chan sample, n)
 		start := time.Now()
 		for i := 0; i < n; i++ {
 			id := n*(n-1) + wave*n + i + 1
 			go func() { results <- send(id) }()
 		}
+		var first, last time.Time
+		outputIntervals := 0
 		for i := 0; i < n; i++ {
 			s := <-results
 			r.attempts++
@@ -39,12 +45,28 @@ func measure(ctx context.Context, n int, send func(int) sample) row {
 				r.err = s.err
 				continue
 			}
+			if s.events > 1 && !s.start.IsZero() {
+				outputIntervals++
+				begin, end := s.start.Add(s.first), s.start.Add(s.last)
+				if begin.After(first) {
+					first = begin
+				}
+				if last.IsZero() || end.Before(last) {
+					last = end
+				}
+			}
 			r.first += s.first.Seconds() * 1000
 			r.total += s.total.Seconds() * 1000
 			r.rate += float64(s.tokens)
 			if s.tokens > 1 && s.events > 1 {
 				r.itl += (s.last - s.first).Seconds() * 1000 / float64(s.tokens-1)
 				r.measured++
+			}
+		}
+		if n > 1 && outputIntervals == n {
+			r.comparable++
+			if first.Before(last) {
+				r.overlap++
 			}
 		}
 		elapsed += time.Since(start)
@@ -67,19 +89,39 @@ func (r row) eligible(base row) bool {
 	return r.failed == 0 && r.measured == r.attempts && r.first <= max(250, 2*base.first) && r.itl <= 2*base.itl
 }
 
-func (r row) print(base row) {
+func (r row) print() {
 	field := func(value float64, valid bool) string {
 		if !valid {
-			return "-"
+			return "—"
 		}
 		return fmt.Sprintf("%.1f", value)
 	}
 	ok := r.failed < r.attempts
-	bar := ""
-	if base.rate > 0 && ok {
-		bar = strings.Repeat("#", max(1, int(4*min(5, r.rate/base.rate)+0.5)))
+	overlap := "—"
+	if r.comparable > 0 {
+		overlap = fmt.Sprintf("%d/%d", r.overlap, r.comparable)
 	}
-	fmt.Printf("%3d %4d %7s %7s %7s %6.1f%% %7s  %s\n", r.n, r.attempts, field(r.first, ok), field(r.itl, r.measured > 0), field(r.total, ok), 100*float64(r.failed)/float64(r.attempts), field(r.rate, ok), bar)
+	fmt.Printf(" %2d %9d %10s %10s %10s %8.1f%% %10s %9s\n",
+		r.n, r.attempts, field(r.first, ok), field(r.itl, r.measured > 0),
+		field(r.total, ok), 100*float64(r.failed)/float64(r.attempts), field(r.rate, ok), overlap)
+}
+
+func printThroughput(rows []row) {
+	var peak float64
+	for _, r := range rows {
+		peak = max(peak, r.rate)
+	}
+	if peak <= 0 {
+		return
+	}
+	fmt.Println("\nThroughput · output tokens/sec")
+	for _, r := range rows {
+		if r.failed == r.attempts {
+			continue
+		}
+		bar := strings.Repeat("█", max(1, int(32*r.rate/peak+0.5)))
+		fmt.Printf(" %2d  %-32s  %6.1f\n", r.n, bar, r.rate)
+	}
 }
 
 func run() error {
@@ -124,17 +166,20 @@ func run() error {
 	send := func(id int) sample { return request(ctx, target, name, id) }
 	fmt.Printf("%s · %s · warming up…\n", name, target)
 	if s := send(0); s.err != nil {
-		return fmt.Errorf("warm-up: %w", s.err)
+		return fmt.Errorf("warm-up: %w\nCheck that Ollama or vLLM is running at %s and serves %s", s.err, target, name)
 	}
-	fmt.Println("Latency in ms · mean per request · ITL estimated")
-	fmt.Println("  C  Req    TTFT     ITL   Total     Err   tok/s  throughput")
+	fmt.Println("\nResults · mean latency · ITL estimated")
+	fmt.Printf(" %2s %9s %10s %10s %10s %9s %10s %9s\n", "C", "Requests", "TTFT ms", "ITL ms", "Total ms", "Errors", "tok/s", "Overlap")
+	fmt.Println(strings.Repeat("─", 77))
+	var rows []row
 	var base, best row
 	for n := 1; n <= cap; n++ {
 		r := measure(ctx, n, send)
 		if n == 1 {
 			base = r
 		}
-		r.print(base)
+		r.print()
+		rows = append(rows, r)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -146,6 +191,8 @@ func run() error {
 			break
 		}
 	}
+	printThroughput(rows)
+	fmt.Println("\nOverlap counts bursts where every response streamed output at the same time.")
 	if best.n == 0 {
 		fmt.Println("No recommendation. Need complete streams with measurable ITL.")
 	} else {

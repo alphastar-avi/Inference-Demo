@@ -1,8 +1,27 @@
 # Local inference benchmark
 
-A short streaming test for a local OpenAI-compatible chat server. Go 1.22+ is the only client dependency. Use Ollama on a laptop. Use vLLM to test a GPU server that supports batching.
+A short streaming test for a local OpenAI-compatible chat server. Running from source requires Go 1.22+. The release binary runs without Go. Use Ollama on a laptop. Use vLLM to test a GPU server that supports batching.
 
-## Run
+## Run a release binary
+
+Get the ZIP for your OS and CPU from the [benchmark releases](https://github.com/alphastar-avi/Inference-Demo/releases?q=benchmark-). Extract it, open a terminal in the extracted folder, and start one local inference server as described below.
+
+macOS or Linux
+
+```sh
+chmod +x inference-benchmark
+./inference-benchmark
+```
+
+Windows PowerShell
+
+```powershell
+.\inference-benchmark.exe
+```
+
+## Run from source
+
+Go starts the benchmark client. Start Ollama or vLLM separately before using either launch method.
 
 From the repository root, with one server below running, enter
 
@@ -63,7 +82,26 @@ For a separate [Qwen3 tool-calling demo](https://qwen.readthedocs.io/en/stable/f
 Each row runs two bursts of C simultaneous requests after one shared warm-up. At maximum 2 that means 1 warm-up + 2 single requests + 4 paired requests. Ctrl+C cancels the run.
 
 - **TTFT** measures time to first generated text, including reasoning. **ITL** estimates milliseconds per subsequent output token. **Total** includes stream completion. All three are averages over valid samples.
-- **Err** is the percentage of attempted requests that failed. **tok/s** is aggregate successful output tokens per wall second. Four hashes represent baseline throughput.
+- **Err** is the percentage of attempted requests that failed. **tok/s** is aggregate successful output tokens per wall second. The longest bar represents the highest throughput measured in that run.
+- **Overlap** counts bursts where all output intervals intersect, out of bursts with enough streaming events to measure. A dash indicates no comparable bursts.
 - **Suggested concurrency** favors responsive output. It requires zero errors, bounded latency and over 5% additional throughput to move up. Repeat before drawing conclusions. This tiny test cannot establish hardware capacity or compare different weight formats fairly.
 
 [Measurement details](architecture.md) · [Agent setup](setup.md) · Run tests with `go test ./...`.
+
+## Compare Ollama with one and two slots
+
+Use a second terminal and a spare port to leave your usual Ollama server running. The shell example below keeps context length constant and sets parallel slots on the server process. Check that the model is already downloaded.
+
+```sh
+OLLAMA_HOST=127.0.0.1:11435 OLLAMA_NUM_PARALLEL=1 OLLAMA_CONTEXT_LENGTH=4096 ollama serve
+```
+
+In another terminal, run from the benchmark folder.
+
+```sh
+go run . -url 127.0.0.1:11435 -model qwen3:0.6b -max 2
+```
+
+Stop the server you started with Ctrl+C, change `OLLAMA_NUM_PARALLEL=1` to `2`, and repeat the same benchmark several times. With one slot, the second request waits. With two slots, the runner can generate for both in one batch. Slots also increase context memory use. [Ollama FAQ](https://docs.ollama.com/faq)
+
+vLLM also batches requests. Its scheduler can change which requests share each generation step as requests arrive and finish, subject to sequence, token and memory limits. It can also mix chunks of new prompt work with token generation for active requests. This two-request benchmark shows output overlap. It does not compare scheduler behavior under sustained traffic. [vLLM scheduler options](https://docs.vllm.ai/en/stable/api/vllm/config/scheduler/)

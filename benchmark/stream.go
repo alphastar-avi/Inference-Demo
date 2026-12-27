@@ -47,6 +47,7 @@ var client = &http.Client{
 }
 
 type sample struct {
+	start              time.Time
 	first, last, total time.Duration
 	tokens, events     int
 	err                error
@@ -90,7 +91,7 @@ type chunk struct {
 }
 
 func readStream(r io.Reader, start time.Time) sample {
-	var s sample
+	s := sample{start: start}
 	scan := bufio.NewScanner(r)
 	finished := false
 	for scan.Scan() {

@@ -61,3 +61,28 @@ func TestWaves(t *testing.T) {
 		t.Fatal("accepted high TTFT")
 	}
 }
+
+func TestOutputOverlap(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		gap  time.Duration
+		want int
+	}{
+		{"overlapping", time.Millisecond, 2},
+		{"queued", 20 * time.Millisecond, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			start := time.Now()
+			r := measure(context.Background(), 2, func(id int) sample {
+				return sample{
+					start:  start.Add(time.Duration(id%2) * test.gap),
+					tokens: 3, events: 2,
+					first: time.Millisecond, last: 10 * time.Millisecond,
+				}
+			})
+			if r.comparable != 2 || r.overlap != test.want {
+				t.Fatalf("got %d/%d, want %d/2", r.overlap, r.comparable, test.want)
+			}
+		})
+	}
+}

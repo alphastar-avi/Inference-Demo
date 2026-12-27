@@ -12,9 +12,10 @@
 | ITL | (Last output event − first output event) / (completion tokens − 1), when both counts exceed one |
 | Total | Time from request start to the stream's [DONE] marker |
 | Err | Failed requests / attempted requests × 100 |
+| Overlap | Bursts where all successful output intervals intersect, out of bursts where each request had at least two output events |
 | tok/s | Successful completion tokens / elapsed seconds across both bursts |
 
-Timings are client observations. Buffering, hidden tokens and network overhead affect them. ITL is a per-request estimate averaged across measurable streams. A dash means unavailable. The graph caps at 5× baseline.
+Overlap is based on client-observed first and last output timestamps. Server logs can confirm the configured slots. Timings are client observations. Buffering, hidden tokens and network overhead affect them. ITL is a per-request estimate averaged across measurable streams. A dash means unavailable. The throughput graph scales to the highest measured tok/s in that run.
 
 A failed HTTP request, timeout, malformed data event, server error, missing output, missing positive usage, missing [DONE] or a finish reason other than stop or length counts as a failure. The benchmark checks delivery, not answer quality. It completes the current burst and stops on any failure. It never retries.
 
