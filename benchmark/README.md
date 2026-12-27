@@ -1,4 +1,4 @@
-# Local inference benchmark
+# Hands-On 2 · Local inference benchmark
 
 Start Ollama in one terminal and run the benchmark in another. Both the binary and `go run .` connect to an already running server.
 

@@ -1,4 +1,4 @@
-# ToolCall
+# Hands-On 3 · ToolCall
 
 ToolCall is a Go terminal app for local Ollama inference and a small set of desktop controls. Use it to see the path from a prompt to a validated tool call, an operating system action, and a result. [Architecture and contributor guide](architecture.md)
 

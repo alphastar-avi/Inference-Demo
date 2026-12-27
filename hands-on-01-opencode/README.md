@@ -10,14 +10,14 @@ Install [Ollama](https://ollama.com/download). With the regular Ollama app runni
 ollama pull qwen3:0.6b
 ```
 
-On macOS with Node.js and npm installed, install OpenCode v2.
+On macOS or Windows with Node.js and npm installed, install OpenCode v2.
 
 ```sh
 npm install -g @opencode/cli
 opencode --version
 ```
 
-On Windows, use the standalone CLI for your CPU from [OpenCode downloads](https://opencode.ai/docs/#cli). Extract it and add the folder containing `opencode.exe` to your user PATH. Open a new PowerShell window and run `opencode --version`.
+The npm package publishes native Windows x64 and ARM64 binaries. If PowerShell blocks the npm shim, run `npm.cmd install -g @opencode/cli`. If npm is unavailable, download the standalone CLI for your CPU, extract it, and add the folder containing `opencode.exe` to your user PATH. Open a new PowerShell window and run `opencode --version`. [OpenCode downloads](https://opencode.ai/docs/#cli)
 
 ## 2. Start Ollama with 8K context
 
